@@ -19,13 +19,14 @@ const state = {
   selectedPipelines: {},
   leafRagOptions: {},
   unavailableTables: {},
+  sourcePipelineSelections: {},
   output: null,
   progress: [],
   explanationOpen: false,
   ragAnnotationsOpen: false,
 };
 
-const DEFAULT_PIPELINE = "rag";
+const DEFAULT_PIPELINE = "sql-table";
 
 const els = {
   queryInput: document.querySelector("#query-input"),
@@ -610,6 +611,34 @@ function currentPlanInput() {
   };
 }
 
+function leafPipelineRecommendation(leaf) {
+  if (state.unavailableTables[leaf.table_name]) {
+    return {
+      pipeline: "llm-internal",
+      reason: "Source data is marked unavailable for this run. Use LLM knowledge to generate records.",
+    };
+  }
+  return leaf.pipeline_recommendation ?? {
+    pipeline: DEFAULT_PIPELINE,
+    reason: "Source availability has not been checked. Review the pipeline before running.",
+  };
+}
+
+function setLeafSourceUnavailable(table, unavailable) {
+  const leaf = state.plan?.plan?.leaf_tasks?.find((task) => task.table_name === table);
+  if (!leaf) return;
+  if (unavailable) {
+    state.sourcePipelineSelections[table] = state.selectedPipelines[table];
+    state.selectedPipelines[table] = "llm-internal";
+    for (const options of Object.values(state.leafRagOptions)) options.iterative = false;
+  } else {
+    state.selectedPipelines[table] = state.sourcePipelineSelections[table]
+      ?? leaf.pipeline_recommendation?.pipeline ?? DEFAULT_PIPELINE;
+    delete state.sourcePipelineSelections[table];
+  }
+  state.unavailableTables[table] = unavailable;
+}
+
 function invalidatePlan(message) {
   state.planRevision += 1;
   state.plan = null;
@@ -617,6 +646,7 @@ function invalidatePlan(message) {
   state.selectedPipelines = {};
   state.leafRagOptions = {};
   state.unavailableTables = {};
+  state.sourcePipelineSelections = {};
   els.sqlPreview.textContent = "";
   els.sqlPreviewPanel.hidden = true;
   els.runButton.disabled = true;
@@ -658,8 +688,9 @@ async function generatePlan() {
     state.selectedPipelines = {};
     state.leafRagOptions = {};
     state.unavailableTables = {};
+    state.sourcePipelineSelections = {};
     for (const leaf of state.plan.plan.leaf_tasks) {
-      state.selectedPipelines[leaf.table_name] = DEFAULT_PIPELINE;
+      state.selectedPipelines[leaf.table_name] = leafPipelineRecommendation(leaf).pipeline;
       state.leafRagOptions[leaf.table_name] = { pushdown: false, iterative: false };
     }
 
@@ -1046,12 +1077,17 @@ function renderPlan() {
   els.leafList.querySelectorAll("input[data-source-unavailable]").forEach((input) => {
     input.addEventListener("change", (event) => {
       const table = event.target.dataset.table;
-      state.unavailableTables[table] = event.target.checked;
-      if (event.target.checked) {
-        state.selectedPipelines[table] = "llm-internal";
-        for (const options of Object.values(state.leafRagOptions)) options.iterative = false;
-      }
+      setLeafSourceUnavailable(table, event.target.checked);
       clearOutput();
+      renderPlan();
+    });
+  });
+  els.leafList.querySelectorAll("button[data-use-recommendation]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const table = button.dataset.table;
+      const leaf = leaves.find((task) => task.table_name === table);
+      state.selectedPipelines[table] = leafPipelineRecommendation(leaf).pipeline;
+      state.leafRagOptions[table] = { pushdown: false, iterative: false };
       renderPlan();
     });
   });
@@ -1118,7 +1154,10 @@ function renderDemoPlanTree(plan) {
 }
 
 function renderLeafCard(leaf, index) {
-  const selected = state.selectedPipelines[leaf.table_name] ?? DEFAULT_PIPELINE;
+  const recommendation = leafPipelineRecommendation(leaf);
+  const selected = state.selectedPipelines[leaf.table_name] ?? recommendation.pipeline;
+  const recommendationLabel = { "sql-table": "SQL", "llm-internal": "LLM", rag: "RAG" }[recommendation.pipeline];
+  const overridden = selected !== recommendation.pipeline;
   const ragOptions = state.leafRagOptions[leaf.table_name] ?? {
     pushdown: false,
     iterative: false,
@@ -1128,7 +1167,7 @@ function renderLeafCard(leaf, index) {
   const options = PIPELINES.map(
     (pipeline) => `
       <option value="${escapeHtml(pipeline.id)}" ${pipeline.id === selected ? "selected" : ""} ${sourceUnavailable && pipeline.id !== "llm-internal" ? "disabled" : ""}>
-        ${escapeHtml(IS_DEMO ? ({rag: "RAG · retrieve records from documents", "sql-table": "Database · use source table records", "llm-internal": "LLM · generate records from model knowledge"}[pipeline.id]) : pipeline.label)}
+        ${escapeHtml(IS_DEMO ? ({rag: "RAG · retrieve indexed source records", "sql-table": "Database · use source table records", "llm-internal": "LLM · generate records from model knowledge"}[pipeline.id]) : pipeline.label)}
       </option>
     `,
   ).join("");
@@ -1152,7 +1191,7 @@ function renderLeafCard(leaf, index) {
               ${sourceUnavailable ? "checked" : ""} />
             Source data unavailable
           </label>
-          <small>${sourceUnavailable ? "Stored rows blocked for this run. Uses LLM knowledge; SQL reference may be unavailable." : "Source data available. Check to block stored rows for this run."}</small>
+          <small>${sourceUnavailable ? "Stored rows blocked for this run. Uses LLM knowledge; SQL reference may be unavailable." : "Check to block stored rows for this run."}</small>
           ${selected === "rag" ? `
             <div class="leaf-rag-options">
               <label>
@@ -1171,6 +1210,13 @@ function renderLeafCard(leaf, index) {
             </div>
           ` : ""}
         </div>
+      </div>
+      <div class="pipeline-recommendation" role="status">
+        <strong>Recommended: ${escapeHtml(recommendationLabel)}</strong>
+        <p>${escapeHtml(recommendation.reason)}</p>
+        ${selected === "llm-internal" ? "<p>LLM records are generated from model knowledge and are not verified source facts.</p>" : ""}
+        ${overridden ? `<div class="recommendation-override"><span>Your selection overrides this recommendation.</span>
+          <button type="button" data-use-recommendation data-table="${escapeHtml(leaf.table_name)}">Use recommendation</button></div>` : ""}
       </div>
       <div class="leaf-details">
         ${renderDetail("Columns", compactList(leaf.columns))}

@@ -48,4 +48,6 @@ wikidata_movies/
 donwload_wikidata_movies.py
 mathe_csv/
 mathe/
-tests/
+!test_pipeline_recommender.py
+tests/*
+!tests/ui_pipeline_recommendations.js

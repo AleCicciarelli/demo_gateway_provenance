@@ -98,6 +98,7 @@ services:
 
     volumes:
       - ./gateway.py:/app/gateway.py:ro
+      - ./pipeline_recommender.py:/app/pipeline_recommender.py:ro
       - ./nl_to_sql.py:/app/nl_to_sql.py:ro
       - ./rag_batching.py:/app/rag_batching.py:ro
       - ./result_comparison.py:/app/result_comparison.py:ro

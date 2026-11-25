@@ -42,6 +42,7 @@ from prompt_internal_knowledge import (
 )
 from tpch_schema_info import SCHEMA_INFO as TPCH_SCHEMA_INFO
 from planner import  build_query_plan
+from pipeline_recommender import recommend_leaf_pipelines
 from nl_to_sql import resolve_query
 import uuid
 
@@ -3090,12 +3091,23 @@ def _validate_ui_source_restrictions(req: UiRunRequest, dataset: str,
 
 
 def _apply_ui_leaf_pipeline_options(req: UiRunRequest, leaf_tasks: List[Dict[str, Any]]) -> None:
+    config = _dataset_config(req.dataset)
+    recommendations = recommend_leaf_pipelines(
+        leaf_tasks, config.csv_dir, config.schema_info,
+        dataset=config.name, unavailable_tables=req.unavailable_tables,
+    )
     choices: Dict[str, str] = {}
     for task in leaf_tasks:
         if not isinstance(task, dict):
             continue
         table_name = str(task.get("table_name") or task.get("table") or "").strip()
-        pipeline = _canonical_pipeline_id(req.leaf_pipeline_choices.get(table_name))
+        recommendation = recommendations.get(table_name)
+        if recommendation:
+            task["pipeline_recommendation"] = recommendation
+        pipeline = _canonical_pipeline_id(
+            req.leaf_pipeline_choices.get(table_name)
+            or (recommendation or {}).get("pipeline")
+        )
         if pipeline not in {
             RAG_PIPELINE_ID,
             PLANNER_ONLY_PUSHDOWN_MODEL_ID,
@@ -4273,7 +4285,8 @@ def ui_plan(req: UiPlanRequest) -> Dict[str, Any]:
         raise HTTPException(status_code=400, detail="Empty query")
 
     try:
-        dataset = _dataset_config(req.dataset).name
+        config = _dataset_config(req.dataset)
+        dataset = config.name
         resolution = _resolve_input_query(sql_query, dataset, "sql" if explicit_sql else req.input_type)
         sql_query = resolution["sql"]
         plan = build_query_plan(sql_query)
@@ -4281,9 +4294,14 @@ def ui_plan(req: UiPlanRequest) -> Dict[str, Any]:
             raise RuntimeError("build_query_plan returned None")
 
         plan_dict = plan.to_dict()
+        recommendations = recommend_leaf_pipelines(
+            plan_dict.get("leaf_tasks", []), config.csv_dir, config.schema_info, dataset=dataset,
+        )
         for task in plan_dict.get("leaf_tasks", []):
-            if isinstance(task, dict) and not task.get("question_sql"):
-                task["question_sql"] = _leaf_question_sql(task)
+            if isinstance(task, dict):
+                task["pipeline_recommendation"] = recommendations.get(task.get("table_name"))
+                if not task.get("question_sql"):
+                    task["question_sql"] = _leaf_question_sql(task)
 
         _log_event({
             "type": "ui_plan",
@@ -4331,8 +4349,8 @@ def ui_run(req: UiRunRequest) -> Dict[str, Any]:
 
     try:
         dataset = _dataset_config(req.dataset).name
-        _prepare_ui_semantic_tasks(req, sql_query, dataset)
         _apply_ui_leaf_pipeline_options(req, leaf_tasks)
+        _prepare_ui_semantic_tasks(req, sql_query, dataset)
         _validate_ui_source_restrictions(req, dataset, leaf_tasks)
         sql_reference = _run_ui_sql_reference(sql_query, dataset, req.unavailable_tables)
         selected_started = time.monotonic()
@@ -4477,11 +4495,8 @@ def ui_run_stream(req: UiRunRequest) -> StreamingResponse:
     temperature = 0.0 if req.temperature is None else float(req.temperature)
     dataset = _dataset_config(req.dataset).name
     try:
-        _prepare_ui_semantic_tasks(req, sql_query, dataset)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    try:
         _apply_ui_leaf_pipeline_options(req, leaf_tasks)
+        _prepare_ui_semantic_tasks(req, sql_query, dataset)
         _validate_ui_source_restrictions(req, dataset, leaf_tasks)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
