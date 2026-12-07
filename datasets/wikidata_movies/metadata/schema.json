@@ -1,0 +1,76 @@
+{
+  "movies": {
+    "primary_key": "movie_id",
+    "columns": [
+      "movie_id",
+      "title",
+      "description",
+      "release_date",
+      "duration",
+      "movies_rownum"
+    ]
+  },
+  "people": {
+    "primary_key": "person_id",
+    "columns": [
+      "person_id",
+      "name",
+      "description",
+      "birth_date",
+      "people_rownum"
+    ]
+  },
+  "genres": {
+    "primary_key": "genre_id",
+    "columns": [
+      "genre_id",
+      "name",
+      "description",
+      "genres_rownum"
+    ]
+  },
+  "countries": {
+    "primary_key": "country_id",
+    "columns": [
+      "country_id",
+      "name",
+      "description",
+      "countries_rownum"
+    ]
+  },
+  "directors": {
+    "primary_key": "directors_rownum",
+    "foreign_keys": {
+      "movie_id": "movies.movie_id",
+      "person_id": "people.person_id"
+    }
+  },
+  "cast": {
+    "primary_key": "cast_rownum",
+    "foreign_keys": {
+      "movie_id": "movies.movie_id",
+      "person_id": "people.person_id"
+    }
+  },
+  "movie_genres": {
+    "primary_key": "movie_genres_rownum",
+    "foreign_keys": {
+      "movie_id": "movies.movie_id",
+      "genre_id": "genres.genre_id"
+    }
+  },
+  "movie_countries": {
+    "primary_key": "movie_countries_rownum",
+    "foreign_keys": {
+      "movie_id": "movies.movie_id",
+      "country_id": "countries.country_id"
+    }
+  },
+  "person_citizenships": {
+    "primary_key": "person_citizenships_rownum",
+    "foreign_keys": {
+      "person_id": "people.person_id",
+      "country_id": "countries.country_id"
+    }
+  }
+}

@@ -6,8 +6,54 @@ per-table pipeline choices, answers, provenance, source tuples, and confidence.
 
 SQL execution belongs to the external AP Explanation service, backed by
 PostgreSQL/ProvSQL. The gateway plans queries and prepares evidence; it does not
-run SQL through SQLite. Current behavior is documented in
-[the execution contract](docs/int_docs/pipeline_behavior.md).
+run SQL through SQLite. The sections below describe the modules, request flow,
+execution pipelines, configuration, local tools, and verification commands.
+
+## Repository layout
+
+```text
+src/gateway_provenance/   Python application package
+  api/                   HTTP routes and request models
+  planning/              SQL planning, NL translation, pipeline recommendations
+  pipelines/             Iterative execution
+  retrieval/             Embeddings, FAISS, and model context budgets
+  matching/              Semantic matching and join rewriting
+  explanation/           CSV evidence, AP integration, probabilities, comparison
+  datasets/              Built-in schema definitions
+  llm/                   Prompts and response templates
+ui/                      Browser interfaces and shared controller
+scripts/data/            Dataset download, export, and schema preparation
+scripts/indexing/        Local document and FAISS builders
+scripts/diagnostics/     Retrieval, embedding, and AP inspection tools
+scripts/start.sh         Gateway launcher
+tests/                   Offline Python/UI checks and service integration checks
+datasets/                Source CSVs, schema metadata, and sample questions
+artifacts/               Generated indexes, logs, shared evidence, and diagnostics
+docs/guides/             Application and dataset guides
+docs/history/            Historical design and review notes
+```
+
+Tests and guides are tracked. Large optional CSVs and generated artifacts are
+ignored; existing TPCH, F1, and Wikidata source files remain versioned. Dataset
+names in API requests are unchanged. The research evaluation runners, cluster
+launchers, paper, and recorded demo material have been removed.
+
+For local development, create a virtual environment and install the package:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -e .
+# With the model and AP services configured:
+.venv/bin/uvicorn gateway_provenance.api.app:app --host 127.0.0.1 --port 9000
+```
+
+Run local commands from the repository root. Asset paths resolve from that root;
+set `GATEWAY_ROOT` when launching an installed package from another directory.
+Environment overrides for data/index paths remain supported. The dataset and
+indexing commands are included below.
+After updating an existing checkout, rebuild/recreate the gateway to pick up the
+new package entry point and mounts: `docker compose up -d --build gateway`.
+The browser demo remains available at `/ui/demo`.
 
 ## Start the system
 
@@ -42,9 +88,7 @@ docker compose logs -f gateway explanation_app
 curl http://127.0.0.1:9006/v1/models
 ```
 
-The optional legacy Mathe database is outside the default startup. Its dump is
-not supplied in this checkout; see [Mathe preparation](docs/int_docs/mathe.md).
-The AP database receives data through CSVs and does not require that dump.
+AP receives query inputs through staged CSV files in the shared bucket.
 
 ## Components and Docker Compose wiring
 
@@ -54,22 +98,21 @@ to that container, not to the host or another service.
 
 | Service | Role and image | Address / storage |
 | --- | --- | --- |
-| `gateway` | Python FastAPI application, served by Uvicorn; built from the local `Dockerfile` or supplied as `ghcr.io/alecicciarelli/demo_gateway_provenance:latest` | Host `127.0.0.1:9006` → container port `9000`; source/UI bind mounts, dataset/index directories, `./logs`, and `./bucket` |
+| `gateway` | Python FastAPI application, served by Uvicorn; built from the local `Dockerfile` or supplied as `ghcr.io/alecicciarelli/demo_gateway_provenance:latest` | Host `127.0.0.1:9006` → container port `9000`; source/UI bind mounts, dataset/index directories, `./artifacts/logs`, and `./artifacts/bucket` |
 | `ollama` | Local model server and gateway fallback, `ollama/ollama` | Internal `http://ollama:11434`; model cache in `ollama_data` |
 | `ollama-init` | One-shot initializer using the Ollama image; pulls `llama3:8b` and creates the NL/SQL fine-tuned tags from `models/` | Shares `ollama_data` and the `./models` mount; successful exit is expected |
-| `explanation_app` | External AP Explanation service, `ghcr.io/datagems-eosc/datagems-eosc/ap-explanation:v1.1.1`; executes SQL and computes provenance/probability outputs | Gateway uses `http://explanation_app:5000`; host port `5002` maps to `5000`; `./bucket` is mounted at `/mnt/s3` |
-| `explanation-postgres` | AP's dedicated PostgreSQL 17 / ProvSQL 1.12.0 database, `ghcr.io/datagems-eosc/postgres-provsql:17-v1.12.0` | Internal port `5432`; database `mathe`; persistent volume `explanation_postgres_1_12_data`; default memory limit `2g` |
+| `explanation_app` | External AP Explanation service, `ghcr.io/datagems-eosc/datagems-eosc/ap-explanation:v1.1.1`; executes SQL and computes provenance/probability outputs | Gateway uses `http://explanation_app:5000`; host port `5002` maps to `5000`; `./artifacts/bucket` is mounted at `/mnt/s3` |
+| `explanation-postgres` | AP's dedicated PostgreSQL 17 / ProvSQL 1.12.0 database, `ghcr.io/datagems-eosc/postgres-provsql:17-v1.12.0` | Internal port `5432`; persistent volume `explanation_postgres_1_12_data`; default memory limit `2g` |
 | `redis` | AP's Celery broker and result backend, `redis:7-alpine` | Internal `redis://redis:6379/0`; no persistent volume configured |
-| `postgres-provsql` | Optional legacy Mathe database, `inriavalda/provsql:1.12.0`; enabled only with profile `legacy-mathe` | Separate volume `wp4_poc_postgres_data`; requires an external `MATHE_SQL_DUMP` |
 
 The gateway waits for Ollama to start, `ollama-init` to finish successfully, and
 AP to start. AP waits for healthy PostgreSQL and Redis. Its own readiness is not
 health-checked by Compose: a started container alone does not establish that an
-end-to-end query will succeed. `start.sh` also checks Ollama's `/api/tags` before
-launching `uvicorn gateway:app --host 0.0.0.0 --port 9000`.
+end-to-end query will succeed. `scripts/start.sh` also checks Ollama's `/api/tags` before
+launching `uvicorn gateway_provenance.api.app:app --host 0.0.0.0 --port 9000`.
 
 The gateway writes evidence to `/shared_bucket`, which is the same host
-`./bucket` that AP sees at `/mnt/s3`. AP payloads identify these files with
+`./artifacts/bucket` that AP sees at `/mnt/s3`. AP payloads identify these files with
 `s3:/<filename>` URLs; this deployment uses the shared directory, not an AWS S3
 upload. Both services must see the same files. Evidence is replaced between
 runs; named database/model volumes persist across ordinary container restarts.
@@ -95,7 +138,7 @@ and AP's database do not replace the gateway's dataset files.
 
 ## FastAPI application and request lifecycle
 
-The application is `app = FastAPI()` in [`gateway.py`](gateway.py). The same
+The application is `app = FastAPI()` in [`src/gateway_provenance/api/app.py`](src/gateway_provenance/api/app.py). The same
 process serves the HTML/JavaScript UI and JSON APIs. Pydantic request models
 (`UiPlanRequest`, `UiRunRequest`, `ChatCompletionRequest`, and
 `ProvenanceExplainRequest`) describe incoming bodies. Inspect the running
@@ -190,7 +233,11 @@ are retained. The default sparse block matcher records explicit assessments;
 only accepted `match` relationships enter mapping CSVs with weight 0.9.
 `uncertain` and `unmatch` remain audit-only. These weights and model self-assessments
 are estimates, not calibrated factual probabilities. Unsupported rewrites fail
-explicitly; see [semantic matching](docs/int_docs/semantic_matching.md).
+explicitly. Semantic rewriting supports flat SELECT queries with distinct base
+tables connected by supported inner-join equalities. Outer joins, self joins,
+CTEs, subqueries, and composite or OR-based relationship conditions are rejected
+when they cannot be rewritten safely. Matching publishes mappings only after
+all required blocks and row assessments pass validation.
 
 ## Retrieval and batching
 
@@ -203,7 +250,7 @@ Normal and iterative RAG do not expand linked-row metadata into source context.
 An index is loaded or built lazily when retrieval first needs it; SQL-table runs
 do not build a FAISS index.
 
-`rag_batching.py` remains active: it measures prompt size, reserves output space,
+`src/gateway_provenance/retrieval/rag_batching.py` remains active: it measures prompt size, reserves output space,
 and splits evidence across model calls without discarding target/support pairs.
 Returned rows are validated, deduplicated, and merged in source order. Exact
 source values and identifiers are required. This validates copying, not retrieval
@@ -236,7 +283,7 @@ restrictions. A new plan resets the setting. API callers use `unavailable_tables
 on `/ui/run` or `/ui/run/stream`.
 
 Restrictions govern run evidence, not chat or standalone source-browser access.
-Source files remain unchanged. See the [Monaco scenario](demos/scenarios/README.md).
+Source files remain unchanged.
 
 Source IDs survive staging and connect result derivations with source/generated
 rows. SQL inputs have probability 1; RAG uses valid relevance scores; generated
@@ -394,7 +441,16 @@ curl http://127.0.0.1:9006/v1/chat/completions \
        "messages":[{"role":"user","content":"SELECT n.n_name FROM nation n"}]}'
 ```
 
-See [NL-to-SQL examples](docs/int_docs/nl_to_sql.md) for natural-language requests.
+For natural-language input, use the same endpoint with `input_type: "nl"` and a
+question in the last user message. The gateway translates and validates the
+question before running the selected mode. For example:
+
+```bash
+curl http://127.0.0.1:9006/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"sql-table","dataset":"relf1","input_type":"nl",
+       "messages":[{"role":"user","content":"Show me five driver surnames"}]}'
+```
 
 `POST /v1/provenance/explain` requires `question` and `answer_json`; the latter
 is a **JSON string**, not an array-valued body field. Its decoded value must be
@@ -425,7 +481,7 @@ Compose defaults `LLM_SSL_VERIFY` to `false` (the Python code alone defaults to
 own model settings from Compose and can use `EXPLANATION_LLM_API_MODEL` as an
 override. The gateway's Ollama fallback does not configure AP's model client.
 
-[`create_ap_template.py`](create_ap_template.py) builds AP's graph with
+[`src/gateway_provenance/explanation/create_ap_template.py`](src/gateway_provenance/explanation/create_ap_template.py) builds AP's graph with
 `Analytical_Pattern`, `Provenance_SQL_Operator` (containing the SQL), `CsvSet`,
 and `CSV` nodes. Edges connect the pattern to the operator, the CSV set to the
 operator, and the set to each file. CSV nodes contain `contentUrl: "s3:/name.csv"`
@@ -433,7 +489,7 @@ and, when applicable, `probabilityColumn`. Generate a request for an **already
 staged** file from the repository root:
 
 ```bash
-python create_ap_template.py > ap_request.json
+python src/gateway_provenance/explanation/create_ap_template.py > ap_request.json
 ```
 
 That script's example references `customer.csv` and `nation.csv`; it does not
@@ -448,7 +504,7 @@ curl --fail-with-body 'http://127.0.0.1:5002/api/v1/aps/explanation?probability=
 curl --fail-with-body http://127.0.0.1:5002/api/v1/aps/explanation/REPLACE_WITH_TASK_ID
 ```
 
-[`ExplanationClient`](explanation_client.py) accepts POST status 200, 201, or
+[`ExplanationClient`](src/gateway_provenance/explanation/explanation_client.py) accepts POST status 200, 201, or
 202. A response containing `task_id` or `id` starts polling; otherwise the JSON
 is returned directly. Polls must return HTTP 200. `success`, `completed`, and
 `done` are successful terminal statuses; `failure`, `failed`, `error`, and
@@ -493,7 +549,7 @@ For a startup or execution problem:
 1. Run `docker compose ps -a` and inspect `ollama-init` logs. The gateway cannot
    start through normal Compose dependency ordering until initialization succeeds.
 2. Read gateway/AP logs with the commands above. Gateway events are also written
-   to `./logs/provsql_gateway_logs.jsonl` by default, including model failures,
+   to `./artifacts/logs/provsql_gateway_logs.jsonl` by default, including model failures,
    fallback transitions, AP requests, and UI errors.
 3. Check `GET /v1/models` for gateway responsiveness; then use a small SQL-table
    query to exercise shared-file staging, AP, PostgreSQL, and result polling.
@@ -505,47 +561,235 @@ For a startup or execution problem:
 5. Preserve responses and bucket artifacts before another run replaces them.
    Requests and diagnostics can contain source data, prompts, and model outputs.
 
-## Code and documentation map
+## Python modules
 
-| File | Responsibility |
+All paths in the following tables are relative to `src/gateway_provenance/`.
+The package separates reusable planning, retrieval, matching, and AP integration
+code. The API module coordinates these components and owns the shared runtime
+state; it still contains the model HTTP clients and leaf execution helpers.
+
+### Application entry point, request models, and paths
+
+| Module | Main interfaces | Responsibility |
+| --- | --- | --- |
+| `api/app.py` | `app`, `/ui/plan`, `/ui/run`, `/ui/run/stream`, chat and provenance routes | Creates the FastAPI application; reads environment configuration; maintains dataset definitions, CSV caches, source-row lookup indexes, and lazy embedding/index instances. Resolves input, dispatches leaf pipelines, calls remote/Ollama models, validates extracted/generated rows, stages evidence, invokes AP, and annotates results. It also serves UI assets, streams progress, logs events, manages the remote-provider circuit breaker, and serializes shared-bucket execution. |
+| `api/models.py` | `ChatMessage`, `ChatCompletionRequest`, `ProvenanceExplainRequest`, `UiPlanRequest`, `UiLeafPipelineOptions`, `UiRunRequest` | Defines Pydantic request bodies and defaults. Run requests carry prepared SQL, a plan, explicit per-table choices/options, and unavailable sources. Chat requests allow extra compatibility fields. |
+| `paths.py` | `PROJECT_ROOT` | Resolves the repository asset root from `GATEWAY_ROOT` or the current working directory. UI and default data/index paths use this root, so launch local commands from the repository root unless an explicit root is supplied. |
+
+### Planning and pipeline selection
+
+| Module | Main interfaces | Responsibility |
+| --- | --- | --- |
+| `planning/nl_to_sql.py` | `resolve_query()` | Classifies SQL versus natural-language input. Direct SQL passes through to planning. Natural language is translated with a schema-constrained model prompt, parsed as a single read-only SELECT, checked for supported query structure, and qualified against known tables/columns. It repairs unambiguous identifier casing and rejects invented or ambiguous references. Returns the resolved SQL and translation metadata. |
+| `planning/planner.py` | `build_query_plan()`, `QueryPlan`, `LeafExtractionTask` | Uses SQLGlot to identify base tables, aliases, projections, local predicates, join keys, aggregates, grouping, ordering, and limits. Produces per-table extraction tasks plus query-level operations and warnings. Required leaf columns include columns needed by predicates and joins. The plan describes evidence acquisition; AP executes the final SQL. |
+| `planning/pipeline_recommender.py` | `recommend_leaf_pipelines()` | Reads source CSV headers and checks required columns, provenance identities, readability, and run-level source restrictions. Recommends `sql-table` for structurally usable sources and `llm-internal` otherwise, returning a reason code and explanation for each table. It does not evaluate predicates or call a model. RAG remains a manual choice. |
+| `datasets/tpch_schema_info.py` | `SCHEMA_INFO` | Supplies TPCH table/column descriptions, primary and foreign keys, and provenance row-ID column names. The API uses this schema for planning, translation, prompts, and source navigation. F1 and arXiv schema information is loaded from dataset profile JSON files. |
+
+### Retrieval and iterative execution
+
+| Module | Main interfaces | Responsibility |
+| --- | --- | --- |
+| `retrieval/embedding_strategies.py` | `EmbeddingStrategies` | Provides a LangChain-compatible embedding interface for SentenceTransformer, BGE v1.5, and BGE-M3 models. Selects CPU/CUDA, converts backend results to document/query vector lists, and honors offline/cache settings. The configured dataset selects the embedding model and strategy. |
+| `retrieval/faiss_index_manager.py` | `FaissIndexManager`, `get_or_build()` | Loads a persisted FAISS vector store or builds one from cached source rows. Maintains row/table identity in document metadata and supports incremental batches, progress logging, checkpoint saving, and compatible checkpoint resumption. The API creates one manager per dataset and loads/builds it only when retrieval needs it. |
+| `retrieval/rag_batching.py` | `count_tokens()`, `context_window()`, `retrieval_limits()`, `plan_batches()` | Determines context budgets, output/retry reserves, and progressive-retrieval stopping limits. Splits target and support rows into prompts that fit the selected provider while preserving target/support combinations. Uses a configured local tokenizer or a conservative UTF-8 byte estimate. Oversized individual inputs fail explicitly. |
+| `pipelines/iterative_join_pipeline.py` | `run_iterative_join_pipeline()`, `IterativeJoinState`, `JoinEdge` | Chooses a table execution order and propagates selected join values and source-row references to later leaves. Calls a supplied leaf runner, records selected rows and bindings, and emits per-step events. Each table is completed once; the module neither runs the final SQL nor calls AP itself. |
+
+Progressive FAISS search and validation of returned leaf rows currently live in
+`api/app.py`. The retrieval modules provide the embedding/index and budget
+mechanisms; the API combines them with prompts and model calls. Iterative
+execution reuses the same retrieval and validation path with inherited bindings.
+
+### LLM prompts and output contracts
+
+| Module | Main interfaces | Responsibility |
+| --- | --- | --- |
+| `llm/prompt.py` | `required_leaf_columns()`, `build_leaf_prompt()`, `build_iterative_join_leaf_prompt()` | Builds source-backed extraction prompts with explicit output columns, row identities, and JSON rules. Ordinary RAG copies source values; pushdown prompts also describe local predicates. Iterative prompts include inherited constraints. Wildcard tasks request complete source rows rather than a guessed projection. |
+| `llm/prompt_internal_knowledge.py` | `build_internal_knowledge_question()`, `build_internal_knowledge_prompt()`, `normalize_internal_result_id()` | Builds domain-specific questions and prompts for generated records. Excludes identifier-like fields from requested factual answers, preserves descriptive columns and filter values, and supplies synthetic IDs for generated rows. These IDs identify generated evidence; they do not establish original source identities. |
+| `llm/templates.py` | `PROMPT_TEMPLATE`, `EXPLAIN_PROMPT_TEMPLATE`, `RETRY_SUFFIX` | Holds the general answer/provenance template, source-based natural-language explanation template, and JSON retry instructions. The API formats them with the query, source context, schema, and answer/provenance data for the corresponding request. |
+
+The model HTTP implementations remain in `api/app.py`: the remote client sends
+Bearer-authenticated OpenAI-compatible requests and can forward live model
+deltas; the Ollama client uses `/api/generate`. Output is parsed and validated
+before it becomes evidence. Provider failures, output limits, and invalid JSON
+have separate handling paths so partial or malformed output is not silently
+accepted as a completed result.
+
+### Semantic matching and SQL rewriting
+
+| Module | Main interfaces | Responsibility |
+| --- | --- | --- |
+| `matching/semantic_join_pipeline.py` | `validate_semantic_query()`, `prepare_semantic_joins()` | Validates supported query shapes, identifies joins that need semantic bridges, and distinguishes identifier fields from descriptive evidence. Builds relationship definitions from schema metadata, prepares matching context, stages mapping CSVs, and rewrites supported joins through those mappings. Trusted source-backed joins are retained. Completed mappings are published without overwriting source CSVs; SQL execution stays with AP. |
+| `matching/semantic_block_matching.py` | `build_contextual_mapping()`, `build_sparse_block_mapping()`, `parse_sparse_block_decisions()` | Implements contextual matching over blocks of candidate rows. Splits blocks to fit context/output limits, validates explicit relationship decisions and row assessments, and records omissions, uncertainty, reasons, and coverage in audit data. Only accepted relationships are published as mapping rows. Explicit legacy row mode remains available. |
+| `matching/semantic_matching.py` | `build_mapping()`, `resolve_matching_limits()`, decision/coverage validators | Supplies the row/pair matching path and shared utilities: CSV reading, context/output allocations, decision normalization, contradictory-reason rejection, block coverage validation, retries, probability-bearing mapping export, and assessment summaries. It also provides a standalone command-line matching interface. |
+| `matching/semantic_match_prompt.py` | `build_match_prompt()`, `build_block_match_prompt()`, `with_matching_context()` | Builds pair/block relationship prompts from candidate records and relationship definitions. Separates candidate decision addresses from supporting context and distinguishes an accepted pair from an explicit assessment that a row has no supported partner. |
+
+Matching produces evidence about relationships between rows. It does not
+materialize query joins locally or establish that a generated record is a
+verified source fact. `match` edges enter mapping CSVs; `uncertain`, `unmatch`,
+and missing assessments remain distinguishable in diagnostics.
+
+### Evidence export, AP integration, and result comparison
+
+| Module | Main interfaces | Responsibility |
+| --- | --- | --- |
+| `explanation/json_to_csv.py` | `planner_result_to_csv_files()`, `source_backed_columns()`, `clean_bucket()` | Converts validated leaf outputs into per-table CSV evidence. Preserves source strings and row identities, collects columns known to come from sources, and attaches probability metadata. Empty leaves still retain an appropriate CSV header. Shared-bucket cleanup is performed within the API's serialized execution flow. |
+| `explanation/row_probability.py` | `resolve_row_probabilities()`, `valid_probability()`, `protect_probability_projection()` | Resolves row probabilities from source, retrieval, or generation annotations and merges duplicate identities conservatively. Invalid/unknown probabilities disable probability computation for the request. Expands wildcard projections against data columns so added probability metadata does not leak into answers. AP evaluates the final provenance probabilities. |
+| `explanation/create_ap_template.py` | `build_ap_csv_template()` | Creates the analytical-pattern graph containing SQL, a CSV set, file references, and optional per-file probability columns. Uses `s3:/<filename>` references to files already staged in the shared bucket. It constructs the request payload; it does not upload data or execute SQL. |
+| `explanation/explanation_client.py` | `ExplanationClient`, `normalize_csv_table_references()` | Normalizes CSV table references while preserving SQL aliases, submits the AP graph, and handles immediate results or asynchronous task polling. Enforces accepted HTTP/status values and polling deadlines, records the submitted payload, and reports task IDs on timeout. |
+| `explanation/explanation_pipeline.py` | `run_planner_first_explanation_pipeline()`, `render_explanation_markdown()` | Combines bucket cleanup, CSV export, probability metadata, AP submission, timing, and Markdown rendering for the full explanation path. Browser execution also uses API-level orchestration to add semantic mappings, reference comparison, streaming events, and source annotations. |
+| `explanation/result_comparison.py` | `compare_answers()` | Compares complete typed result values and duplicate counts, ignoring row order and provenance metadata. Reports shared, missing, and extra rows for selected execution versus the SQL reference. Values such as a number and its string representation remain different. |
+
+The final handoff connects these modules in this order:
+
+1. `nl_to_sql` resolves input; `planner` creates table tasks; `pipeline_recommender`
+   supplies source-based defaults.
+2. The API prepares source rows, RAG extractions, or generated records for each
+   task, using retrieval budgets and prompts as needed.
+3. `json_to_csv` exports the evidence and `row_probability` determines whether
+   AP can compute probabilities. Matching modules add mapping CSVs and rewrite
+   the SQL when generated relationships require it.
+4. `create_ap_template` and `explanation_client` submit the staged evidence to
+   AP and collect the result.
+5. The API attaches provenance/source annotations and `result_comparison`
+   compares the selected answer with the separately executed SQL reference.
+
+## Browser modules
+
+The UI uses plain HTML, CSS, and JavaScript served by FastAPI; there is no
+separate frontend build step.
+
+| Files under `ui/` | Responsibility |
 | --- | --- |
-| `gateway.py` | Routes, dataset runtime, retrieval, leaf dispatch, staging and AP orchestration |
-| `nl_to_sql.py`, `planner.py` | Input resolution and table-task planning |
-| `pipeline_recommender.py` | Source availability and column checks for per-table pipeline recommendations |
-| `rag_batching.py`, `prompt.py` | Model budgets, evidence batches and extraction prompts |
-| `iterative_join_pipeline.py` | Join-guided RAG ordering and bindings |
-| `semantic_join_pipeline.py` | Semantic join preparation and SQL rewriting |
-| `semantic_block_matching.py`, `semantic_matching.py` | Relationship matching, assessments and audits |
-| `json_to_csv.py`, `row_probability.py` | Evidence export and source probability policy |
-| `explanation_client.py`, `explanation_pipeline.py` | AP submission, polling and result rendering |
-| `result_comparison.py` | Typed, duplicate-aware answer comparison |
-| `ui/` | Shared browser controller and demo/technical views |
+| `index.html`, `styles.css` | Technical workspace layout and presentation, including planning, leaf choices, prompts, evidence, execution diagnostics, and result inspection. |
+| `app.js` | Shared controller for input resolution, plan generation, recommendations, overrides, unavailable-source controls, streamed run events, saved comparisons, provenance rendering, and source links. Both browser views use this controller. |
+| `demo.html`, `demo.css` | Simplified layout and presentation of the same planning/execution workflow, using the shared `app.js` controller. |
+| `demo.js` | Placeholder identifying the shared-controller approach; currently contains no separate execution logic. |
+| `source.html`, `source.js` | Source-table browser that requests paginated tuples from `/ui/data/source-table` and can focus on a selected original row ID. |
 
-Start with the [current execution contract](docs/int_docs/pipeline_behavior.md).
-Other guides cover [semantic matching](docs/int_docs/semantic_matching.md),
-[probabilities](docs/int_docs/explanation_probability.md),
-[source navigation](docs/int_docs/source_tuple_navigation.md),
-[RAG planning](docs/int_docs/planner_first.md),
-[internal knowledge](docs/int_docs/internal_knowledge_logic_and_results.md),
-and [Mathe](docs/int_docs/mathe.md).
-[Historical implementation notes](docs/int_docs/uncommitted_changes.md) and
-[the paper draft](paper/README.md) retain earlier experiments; they do not override
-the current execution contract. The main [LaTeX document](docs/demo_gateway_documentation.tex)
-is accompanied by a [PDF](docs/demo_gateway_documentation.pdf).
+## Datasets and local maintenance tools
+
+Source files live under `datasets/`; generated indexes and document exports live
+under `artifacts/indexes/`. Dataset names in API requests remain independent of
+these filesystem paths.
+
+| Dataset | Source and schema | Runtime/indexing use |
+| --- | --- | --- |
+| TPCH (`tpch`) | `datasets/tpch/`; built-in schema in `datasets/tpch_schema_info.py` inside the Python package | Gateway dataset; default index `artifacts/indexes/tpch`, using the configured SentenceTransformer model by default. |
+| Formula 1 (`relf1`) | `datasets/relf1/`, including `schema_profile_relf1.json` | Gateway dataset; default BGE-M3 index `artifacts/indexes/relf1_rows_bge_m3_semantic_join`. |
+| arXiv (`rel_arxiv`) | `datasets/relarxiv/`, including `schema_profile_relarxiv.json` | Gateway dataset; default BGE-M3 index `artifacts/indexes/relarxiv_bge_m3_is`. Large CSVs are regenerated or supplied separately. |
+| Wikidata Movies | `datasets/wikidata_movies/csv/` and `metadata/schema.json` | Download, document preparation, and indexing workflow; not currently registered as a gateway dataset. |
+| Stack | `datasets/relstack/`, including `schema_profile_relstack.json` | RelBench export and indexing workflow; not currently registered as a gateway dataset. |
+
+TPCH/F1 CSVs carry stable `<table>_rownum` identifiers. The arXiv loader also
+supports its dataset-specific source identity conventions. These identities
+must stay consistent with the metadata stored in a reused FAISS index.
+
+### Data preparation scripts
+
+| Script | Responsibility |
+| --- | --- |
+| `scripts/data/relbench_data.py` | Exports a RelBench database to CSV and writes its declared primary/foreign-key schema profile. Supports arXiv and Stack through `--dataset`; requires the optional `relbench` dependency and access to uncached source data. |
+| `scripts/data/schema_extractor.py` | Inspects CSV columns and values to build a schema profile, including primary-key candidates and candidate foreign keys. Use it when source data does not supply a declared relational schema; inferred candidates require review. |
+| `scripts/data/download_wikidata_movies.py` | Downloads movie/entity/relationship data from Wikidata and produces relational CSVs and metadata. Exposes year range, movie limits, request pacing, retries, caching, and output-directory options. |
+| `scripts/data/prepare_wikidata_movies_documents.py` | Validates CSV keys and declared relationships, then exports one semantic-join JSONL document per row. Uses only the standard library, preserves original string values in metadata, and does not index raw download candidates or cached responses. |
+
+For example, from the repository root:
+
+```bash
+.venv/bin/python -m pip install relbench
+.venv/bin/python scripts/data/relbench_data.py --dataset rel-arxiv
+.venv/bin/python scripts/data/relbench_data.py --dataset rel-stack
+.venv/bin/python scripts/data/schema_extractor.py --help
+.venv/bin/python scripts/data/download_wikidata_movies.py --help
+.venv/bin/python scripts/data/prepare_wikidata_movies_documents.py
+```
+
+### Index builders
+
+| Script | Responsibility |
+| --- | --- |
+| `scripts/indexing/build_faiss_index.py` | Builds the TPCH-style row index with the same `EmbeddingStrategies` and `FaissIndexManager` used by lazy gateway indexing. Accepts source/index paths, model/strategy/device settings, table restrictions, logging, and checkpoint options. |
+| `scripts/indexing/build_row_index.py` | Turns relational CSVs and a schema profile into row documents containing searchable text, source identities, complete values, and linked-row metadata. Supports `rich` and compact `semantic-join` text; `--documents-only` separates document preparation from embedding. |
+| `scripts/indexing/build_row_faiss_index.py` | Embeds completed JSONL documents using normalized dense embeddings and saves a LangChain FAISS store. Supports CPU/CUDA model encoding, encoding/index batch sizes, checkpoints, and resumption. FAISS itself uses the CPU implementation. |
+| `scripts/indexing/build_rows.sh` | Local F1 wrapper that activates an available environment, prepares `rich` row documents, and rebuilds the separate `relf1_rows_bge_m3` index. Accepts `ROW_*`, `FAISS_*`, and `VENV_DIR` overrides; it passes `--no-resume`. |
+
+Install the full application dependencies or use `requirements-index.txt` with
+a suitable PyTorch installation for indexing. If installing only the indexing
+requirements, also install the local package with `pip install --no-deps -e .`
+so tools can import its shared embedding/index modules.
+
+Build the TPCH runtime index:
+
+```bash
+.venv/bin/python scripts/indexing/build_faiss_index.py \
+  --csv-dir datasets/tpch --index-folder artifacts/indexes/tpch
+```
+
+Build the F1 semantic-join index in two steps:
+
+```bash
+.venv/bin/python scripts/indexing/build_row_index.py \
+  --csv_dir datasets/relf1 \
+  --schema_profile datasets/relf1/schema_profile_relf1.json \
+  --documents_out artifacts/indexes/relf1_rows_bge_m3_semantic_join/documents.jsonl \
+  --textualization-strategy semantic-join --documents-only
+
+.venv/bin/python scripts/indexing/build_row_faiss_index.py \
+  --documents artifacts/indexes/relf1_rows_bge_m3_semantic_join/documents.jsonl \
+  --index-folder artifacts/indexes/relf1_rows_bge_m3_semantic_join \
+  --checkpoint-folder artifacts/indexes/relf1_rows_bge_m3_semantic_join.checkpoint \
+  --embedding-model BAAI/bge-m3 --device cpu
+```
+
+For arXiv or Stack, use the corresponding source/schema paths from the table
+above and choose a separate output/checkpoint directory. Wikidata's document
+exporter writes to
+`artifacts/indexes/wikidata_movies_rows_bge_m3_semantic_join/row_documents_wikidata_movies.jsonl`;
+pass that file to the same row FAISS builder for embedding.
+
+Use `--device cuda` for GPU model encoding. Keep `index.faiss` and `index.pkl`
+together, and restart the gateway after replacing an index to clear cached
+state. The row FAISS builder resumes checkpoints by default; keep sources,
+document text, and model settings unchanged while resuming. Use fresh output
+and checkpoint directories after changes. The removed cluster launchers' source
+fingerprint and final vector-count checks are not part of these local commands.
+
+### Diagnostics and startup
+
+| Script | Responsibility |
+| --- | --- |
+| `scripts/diagnostics/query_row_documents.py` | Performs a quick lexical search over exported row-document JSONL, with table filters and preview limits. Useful for inspecting document text and metadata independently of dense retrieval. |
+| `scripts/diagnostics/visualize_emb.py` | Loads saved FAISS vectors, samples records, and produces PCA/t-SNE plots grouped by table/source. Requires optional plotting dependencies such as `matplotlib` and `scikit-learn`; it does not rebuild embeddings. |
+| `scripts/diagnostics/ap_request.py` | Prepares or submits small AP HTTP requests for SQL quoting, numeric casts, DISTINCT, and probability diagnostics, saving request/response artifacts. Use `--prepare-only` to inspect a request without contacting AP. |
+| `scripts/start.sh` | Waits for Ollama's API, changes to the repository root, and replaces itself with Uvicorn serving `gateway_provenance.api.app:app`. Docker and Compose invoke it through Bash so a read-only host mount does not require the script's execute bit. |
+
+Each Python maintenance script exposes `--help`. Existing container-owned
+indexes, logs, or bucket directories may be accessible through symlinks under
+`artifacts/`; Compose resolves these paths when mounting each directory.
 
 ## Verification
 
 With project dependencies installed in `.venv`, run from the repository root:
 
 ```bash
-.venv/bin/python -m unittest discover -p 'test_*.py'
+.venv/bin/python -m unittest discover -s tests -t .
 ```
 
-Check pipeline recommendations and overrides in the shared UI controller with
-`gjs tests/ui_pipeline_recommendations.js` (requires GJS).
+Run the shared UI controller checks with GJS:
+
+```bash
+for test in tests/ui/*.js; do gjs "$test" || exit; done
+```
+
+`tests/integration/explanation_probability_smoke.py` requires the AP service's
+Python dependencies and database; it is separate from the offline suite.
+
+With full gateway dependencies and the `test` extra installed, run
+`.venv/bin/python -m unittest tests.integration.gateway_smoke` to check package
+startup, UI assets, planning, and source browsing without model or AP requests.
 
 These tests use local fixtures and mocked service/model calls. Some semantic SQL
 rewrite tests use SQLite only as a test fixture; production SQL execution uses
 AP. They do not establish live model quality, running AP behavior, or deployment
-health. See [the maintenance review](docs/system_review.md) for findings
-and verification scope.
+health. Use a small live SQL-table query to verify AP execution, then check
+model-backed pipelines separately with the configured provider and credentials.

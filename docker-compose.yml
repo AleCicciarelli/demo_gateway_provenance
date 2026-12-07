@@ -44,6 +44,8 @@ services:
         RELF1_EMB_MODEL: ${RELF1_EMB_MODEL:-BAAI/bge-m3}
         RELF1_EMB_STRATEGY: ${RELF1_EMB_STRATEGY:-bge-m3}
     container_name: demo_gateway
+    # Invoke Bash explicitly: the read-only host mount can lack execute permission.
+    command: ["bash", "/app/scripts/start.sh"]
     depends_on:
       ollama:
         condition: service_started
@@ -56,6 +58,7 @@ services:
     env_file:
       - .env
     environment:
+      PYTHONPATH: /app/src
       OLLAMA_HOST: http://ollama:11434
       PLANNER_LLM_PROVIDER: ${PLANNER_LLM_PROVIDER:-openai}
       # Fall back locally when the remote model is unavailable.
@@ -97,43 +100,23 @@ services:
       EXPLANATION_REQUEST_TIMEOUT: "300"
 
     volumes:
-      - ./gateway.py:/app/gateway.py:ro
-      - ./pipeline_recommender.py:/app/pipeline_recommender.py:ro
-      - ./nl_to_sql.py:/app/nl_to_sql.py:ro
-      - ./rag_batching.py:/app/rag_batching.py:ro
-      - ./result_comparison.py:/app/result_comparison.py:ro
-      - ./semantic_join_pipeline.py:/app/semantic_join_pipeline.py:ro
-      - ./semantic_block_matching.py:/app/semantic_block_matching.py:ro
-      - ./semantic_matching.py:/app/semantic_matching.py:ro
-      - ./semantic_match_prompt.py:/app/semantic_match_prompt.py:ro
-      - ./row_probability.py:/app/row_probability.py:ro
-      - ./json_to_csv.py:/app/json_to_csv.py:ro
-      - ./create_ap_template.py:/app/create_ap_template.py:ro
-      - ./explanation_client.py:/app/explanation_client.py:ro
-      - ./explanation_pipeline.py:/app/explanation_pipeline.py:ro
-      - ./embedding_strategies.py:/app/embedding_strategies.py:ro
-      - ./planner.py:/app/planner.py:ro
-      - ./build_row_ind.sh:/app/build_row_ind.sh:ro
-      - ./build_row_index.py:/app/build_row_index.py:ro
-      - ./build_row_faiss_index.py:/app/build_row_faiss_index.py:ro
-      - ./iterative_join_pipeline.py:/app/iterative_join_pipeline.py:ro
-      - ./prompt.py:/app/prompt.py:ro
-      - ./prompt_internal_knowledge.py:/app/prompt_internal_knowledge.py:ro
+      - ./src:/app/src:ro
+      - ./scripts:/app/scripts:ro
       - ./ui:/app/ui:ro
-      - ./logs:/app/logs
-      - ./faiss_index_tpch:/app/faiss_index_tpch
-      - ./tpch_no_provsql:/app/tpch_no_provsql
-      - ./faiss_index_relf1_rows_bge_m3:/app/faiss_index_relf1_rows_bge_m3
-      - ./faiss_index_relf1_rows_bge_m3_semantic_join:/app/faiss_index_relf1_rows_bge_m3_semantic_join
-      - ./rel-f1-csv:/app/rel-f1-csv
-      - ./rel-arxiv_csv:/app/rel-arxiv_csv:ro
-      - ./faiss_index_relarxiv_bge_m3_is:/app/faiss_index_relarxiv_bge_m3_is:ro
+      - ./artifacts/logs:/app/artifacts/logs
+      - ./artifacts/indexes/tpch:/app/artifacts/indexes/tpch
+      - ./datasets/tpch:/app/datasets/tpch
+      - ./artifacts/indexes/relf1_rows_bge_m3:/app/artifacts/indexes/relf1_rows_bge_m3
+      - ./artifacts/indexes/relf1_rows_bge_m3_semantic_join:/app/artifacts/indexes/relf1_rows_bge_m3_semantic_join
+      - ./datasets/relf1:/app/datasets/relf1
+      - ./datasets/relarxiv:/app/datasets/relarxiv:ro
+      - ./artifacts/indexes/relarxiv_bge_m3_is:/app/artifacts/indexes/relarxiv_bge_m3_is:ro
 
-      - ./mathe_csv:/app/mathe_csv:ro
-      - ./faiss_index_mathe_rows_bge_m3:/app/faiss_index_mathe_rows_bge_m3
+      - ./datasets/mathe/csv:/app/datasets/mathe/csv:ro
+      - ./artifacts/indexes/mathe_rows_bge_m3:/app/artifacts/indexes/mathe_rows_bge_m3
 
       # Shared bucket for explanation service
-      - ./bucket:/shared_bucket:rw
+      - ./artifacts/bucket:/shared_bucket:rw
 #    deploy:
 #      resources:
 #        reservations:
@@ -154,7 +137,7 @@ services:
     env_file:
       - .env
     volumes:
-      - ./bucket:/mnt/s3:rw
+      - ./artifacts/bucket:/mnt/s3:rw
     environment:
     - POSTGRES_HOST=explanation-postgres
     - POSTGRES_PORT=5432

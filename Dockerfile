@@ -55,10 +55,14 @@ ENV HF_HUB_OFFLINE=1 \
     TRANSFORMERS_OFFLINE=1 \
     EMB_LOCAL_FILES_ONLY=true
 
-COPY . .
+COPY pyproject.toml .
+COPY src ./src
+COPY scripts ./scripts
+COPY ui ./ui
+RUN pip install --no-cache-dir --no-deps --no-build-isolation .
 
-RUN chmod +x /app/start.sh
+RUN chmod +x /app/scripts/start.sh
 
 EXPOSE 9000
 
-CMD ["/app/start.sh"]
+CMD ["bash", "/app/scripts/start.sh"]

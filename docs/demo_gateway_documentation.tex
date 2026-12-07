@@ -62,14 +62,14 @@ tuple back to its supporting rows.
 \section{Motivation and Objectives}
 
 Large language models can translate questions, synthesize answers, and manipulate
-structured representations, but a fluent answer alone does not show which source
+structured representations, but an answer alone does not show which source
 records support it. For a question-answering task, a system
 should output both the answer and the evidence used to derive it.
 
 This demo has the following objectives:
 
 \begin{itemize}
-  \item answer questions over tabular datasets through several alternative pipelines;
+  \item answer questions over tabular datasets through several alternative pipelines, provide the provenance and explain the answer provenance;
   \item preserve row identifiers from source data through retrieval and generation;
   \item compute or explain provenance using the records that contributed to an answer;
   \item expose plans, retrieved context, prompts, model output, validation results,
@@ -162,10 +162,151 @@ demo.
   \item \textbf{Trace provenance.} Open the \textit{Provenance} tab. This is the
       explanation of why the result exists obtained running the query on ProvSQL.
 
+  \item \textbf{Inspect source tuples.} In the final answer's \textit{Sources}
+        column, click a table and row identifier. The source table opens in a
+        new tab, with the contributing tuple highlighted. The same links are
+        available beside the formulas in the \textit{Provenance} view.
+
 \end{enumerate}
 
 If a run reports an error, retain the visible partial progress and inspect
 \code{docker compose logs -f gateway}.
+
+\subsection{Input, Source Availability and SQL Reference}
+
+The presentation view is \code{/ui/demo}; \code{/ui/technical} and \code{/ui}
+serve the technical workspace. Both use the same gateway API. Enter SQL or a
+natural-language question and select automatic, SQL, or natural-language input.
+Natural language is translated against the selected dataset schema before
+planning. The UI displays resolved SQL before execution; explicit SQL bypasses
+translation. Generated queries must be a single flat SELECT over known tables
+and columns, without CTEs, nested queries, set operations or self joins.
+
+Each browser run first executes a SQL reference over permitted original source
+CSVs through AP, without retrieval or semantic rewriting. Selected evidence is
+then staged and executed separately. Comparison checks typed full row values
+and duplicate counts while ignoring order and provenance identifiers. Failed
+or unavailable runs are not treated as successful comparisons. LIMIT without
+unique ordering can produce different valid subsets.
+
+Marking a table's source unavailable blocks its stored evidence for that run.
+SQL/RAG leaves for that table are rejected, retrieval excludes its rows, and
+the reference is unavailable if the query requires it. LLM internal can supply
+generated records instead. Iterative RAG is incompatible with source
+restrictions. Restrictions neither delete source files nor control standalone
+source browsing or chat access.
+
+SQL leaves stage all cached source rows with required query columns, stable
+identities and \code{pushdown: false}. Neither local predicates nor leaf SQL
+strings execute in the gateway. AP/PostgreSQL evaluates the complete run SQL,
+including filters, joins and aggregates. There is no production SQLite evaluator.
+Semantic matching therefore sees SQL source rows before WHERE filtering, which
+can increase candidate counts. RAG batching remains active because it controls
+LLM prompt size rather than SQL execution.
+
+\subsection{Automatic Join Rewriting for Generated Tables}
+
+LLM leaves execute with their own local question and records returned by
+completed, directly linked table steps. The whole question and unexecuted
+related-table filters are not supplied to each leaf. For races--standings--drivers,
+the generated race records are passed to standings together with its local
+position filter, and the returned standings records are passed to drivers.
+Synthetic IDs are omitted from prompt data, while source identities remain in
+execution metadata. An empty linked predecessor causes the dependent step to
+be skipped. Header-only source and mapping CSVs preserve empty-result execution.
+
+Only records emitted by completed, directly joined leaves are passed forward.
+Generated identifiers are not treated as source keys. The matcher receives the
+table names and join predicate, so related records need not describe the same
+entity. Streaming and regular UI execution share automatic LLM join rewriting.
+
+For Formula 1 standings, the prompt specifies driver championship standings
+recorded after a race, not the race finishing order. Descriptive attributes such
+as \code{races\_name}, \code{races\_year}, and \code{drivers\_surname} remain in
+generated rows for matching. They are generated from the supplied records and
+internal knowledge, rather than by looking up synthetic IDs in source data.
+
+When a leaf uses LLM internal knowledge, its generated IDs are synthetic and
+cannot be joined directly to identifiers in source-backed tables. The default
+AP pipeline therefore rewrites each affected inner join through a semantic
+mapping of retained row identities. Multiple joins are supported: for example,
+generated races and drivers joined through source-backed standings require
+separate races--standings and standings--drivers mappings. Unaffected source-ID
+joins retain their original predicates. Quoting identifiers still preserves
+column case, but cannot supply an absent column.
+
+Matching uses the exported records and contextual evidence reachable through
+trusted source-backed equality links in the query. It does not look up extra
+source facts to enrich generated leaves. Every mapping participates in AP
+provenance and probability computation. All required mappings must complete
+before AP is called.
+The UI displays each mapping and the final rewritten SQL. Unsupported outer,
+composite, self, or OR joins and CTEs/subqueries fail explicitly. The rewrite does
+not replace missing generated ID attributes in projections or WHERE filters.
+
+\subsection{Block-Based Semantic Matching}
+
+The default matcher uses sparse row-block prompts
+(\code{MATCH\_MODE=block}, prompt version \code{6-sparse-block}).
+Each row is sent once per block with an opaque reference. Pair decisions are
+\code{match}, \code{unmatch}, or \code{uncertain}; omitted relationships are
+unassessed, not explicit rejections. Each left row must have a selected
+match/uncertain candidate, exhaustive pair rejections, or a reasoned
+\code{no\_partner}/\code{unresolved} row assessment. Invalid or incomplete block
+responses receive one retry before failure.
+
+The contextual multi-join path uses direct blocks without a complete Cartesian
+pair list. Trusted source-backed equality links can restrict candidate rows;
+remaining left blocks are compared with every right block. The default cap is
+eight rows per side (\code{MATCH\_BLOCK\_ROWS=8}), reduced to fit input context,
+optional pair caps, or actual output exhaustion. The one-join and legacy row
+paths retain pair-oriented bookkeeping. Only legacy row mode retries missing
+or duplicate pair IDs individually.
+
+Automatic matching reserves at most a quarter of the model context for output,
+subject to \code{LLM\_MAX\_TOKENS}, with 20\% context headroom. An 8192-token
+context therefore defaults to 2048 output tokens. These limits are budgeting
+heuristics, not measured quality optima.
+
+Only accepted matches enter mapping CSVs, with fixed weight 0.9. Unmatch and
+uncertain decisions remain audit-only. The gateway allows many-to-many mappings;
+the standalone CLI defaults to one-to-one and withholds conflicting matches.
+Weights are not calibrated factual probabilities. Prompts permit remembered
+knowledge and supplied evidence; adapters provide no browsing or search.
+
+If both join columns demonstrably preserve identifiers from the same source
+dataset, the original equality is retained, even if its join result is empty.
+Coincidental generated ID overlap does not qualify. Prompts, responses,
+input hashes, selected relationships, request sizes and rewrites remain in
+run artifacts; the bucket is cleared on the next run and is not permanent
+experiment storage. See \code{docs/int\_docs/semantic\_matching.md} for the full contract.
+
+\subsection{Navigation from Results to Source Tables}
+
+Each result can link to several contributing tuples, including tuples from
+different tables in a join. The viewer opens the page containing the selected
+tuple, displays its stored columns and surrounding records, and offers
+\textit{Previous}, \textit{Next}, and \textit{Go to source tuple} controls.
+Pages contain at most 100 rows. Opening a source does not rerun the query.
+
+For RAG and SQL-table sources, the gateway resolves the exact table and row ID
+against the configured dataset's CSV cache. This is the original dataset
+representation, not a live PostgreSQL lookup. The endpoint
+\code{/ui/data/source-table} returns the requested page and table size. Missing
+tables or row IDs produce an error rather than a guessed match.
+
+LLM-internal rows and semantic mapping rows are labelled as generated. Their
+tables are saved as browser-local snapshots of the query run and opened using
+the snapshot key. Consequently, a later run replacing the shared CSV bucket
+does not replace those source records. Generated links require the same browser
+and origin, and become unavailable if their browser storage is cleared. These
+snapshots are not automatically cleaned up. Original dataset links instead
+depend on the current dataset cache and are not historical snapshots.
+
+The UI obtains links from the returned source-row provenance annotations, with
+a fallback to known row IDs in array provenance. It highlights one clicked
+tuple at a time. Detailed implementation notes and verification limits are in
+\code{docs/int\_docs/source\_tuple\_navigation.md}.
 
 \section{System Architecture}
 
@@ -247,13 +388,12 @@ individual evidence fragments. Documents built by \code{FaissIndexManager} store
 to the row identifier. Final RAG confidence annotations propagate the relevant identifiers
 in their \code{source\_ids} field.
 
-Linked-row metadata can expand a FAISS match with relationally correlated rows.
-These rows remain available as model context, but they are not FAISS matches
-and are therefore excluded from RAG evidence annotations and the UI's RAG
-evidence table. Final numeric RAG confidence is computed only from rows that
-carry an actual FAISS relevance score, so relational expansion is not
-misrepresented
-as a vector-search measurement.
+Standard RAG leaf routes do not expand linked-row metadata into context.
+Ordinary leaves use the retrieval helper's disabled-by-default expansion option;
+iterative leaves explicitly disable it. Mixed-table context contains resolved
+FAISS matches. An explicit helper caller can opt into linked-row expansion,
+subject to the correlated-context settings, but such rows have no numeric
+FAISS score. Final numeric RAG confidence uses actual scored evidence only.
 
 The embedding configuration is dataset-specific inside the same gateway
 container. TPC-H uses the configured \code{EMB\_MODEL}, while REL-F1 uses
@@ -335,6 +475,8 @@ repository root, run:
 
 \begin{lstlisting}[style=codestyle]
 git lfs pull
+cp .env.example .env
+# Configure the model endpoint and credentials in .env.
 docker compose up -d
 docker compose ps
 \end{lstlisting}
@@ -346,46 +488,63 @@ exposes the explanation service on host port \code{5002} and keeps Ollama on the
 internal network.
 
 \section{Related Work}
+Our gateway brings together three lines of work: answering questions over
+tables, using language models during query execution, and explaining where
+query answers come from.
 
-\subsection{Retrieval-Augmented Generation}
+\subsection{Relational context for row retrieval.}
+Prior work has explored the use of structural information in retrieval and
+natural-language querying over tables.
+TableRAG~\cite{yu2025tableragretrievalaugmentedgeneration} combines text
+retrieval with SQL execution, emphasizing the role of table structure in
+retrieving relevant data.
+RAT-SQL~\cite{ratsql} incorporates relationships between schema elements into
+relation-aware representations for text-to-SQL.
+These approaches motivate our use of relational context in row retrieval.
+Our system incorporates this context at the input representation level by
+enriching each row's textual serialization with its table name, primary-key
+values, and selected foreign-key links alongside its attribute values.
+An existing embedding model then encodes this representation for retrieval.
+Our approach thus applies structural information to the retrieval of individual
+records, with relational context expressed directly in the text supplied to
+the encoder.
 
-Retrieval over tabular data requires different design choices from standard document retrieval. A common approach in RAG systems is to linearize tables into text and retrieve them as ordinary chunks. However, recent work has shown that this strategy may lose important tabular structure and provide only a partial view of the data, especially for questions requiring joins, filtering or aggregation. TableRAG ~\cite{yu2025tableragretrievalaugmentedgeneration} addresses this limitation by combining text retrieval with SQL-based execution over tabular components for heterogeneous document reasoning, showing the importance of preserving the distinction between textual and structured evidence. During an offline phase, the system extracts table contents, builds textual chunks for retrieval, stores table schemas, and also ingests the tables into a relational database. During online inference, it decomposes the user question, retrieves relevant chunks, maps retrieved table fragments back to their corresponding schemas, generates SQL when tabular reasoning is required, executes the SQL query over the relational database, and combines the execution result with retrieved textual evidence to generate the answer.
+\subsection{Using language models in queries.}
+Galois~\cite{EURECOM+8182} executes SQL queries by asking a language model
+for data. It studies how to divide a query into model requests and whether
+filters should be included in those requests. For example, asking directly
+for circuits in Spain can reduce the amount of data requested, but can also
+change the quality of the model's answer. Our gateway uses a similar division
+into smaller tasks. For each table, however, users can choose database access,
+retrieval, or generation from model knowledge, and inspect the resulting records.
 
-Our retrieval component follows a related motivation, but adapts it to relational CSV data. Instead of indexing arbitrary table chunks, we create one document for each table row. In the rich serialization, each document contains a textual representation of the row, including the table name, primary-key values, column-value pairs, and selected foreign-key links to related rows. This row-level representation is designed to preserve enough relational structure for retrieval while remaining compatible with dense vector search. In addition, the document metadata stores the original table, row identifier, primary key, full row values, provenance row number when available, and linked-row information. The default prebuilt REL-F1 index embeds these documents with BGE-M3 and stores them in FAISS. We also tried alternative row serializations, including compact column--value text and semantic-join assertions. Appendix~\ref{sec:row-retrieval} distinguishes these serialization choices from embedding backends.
+LOTUS~\cite{lotus} supports operations such as filtering and joining records
+using conditions written in natural language. SEMA-SQL~\cite{semasql} generates
+and optimizes queries that combine SQL operations with language-model calls.
+These systems are closely related to our use of a model to decide whether
+records belong together. In our race example, this means deciding whether a
+race took place at a generated circuit when its identifier cannot be trusted.
+The gateway saves each accepted link as a separate record. The final query
+uses that record to join the race and circuit, and the user can inspect the
+link and its stated reason alongside the answer. This is the main connection
+between our matching step and the explanation of the final result.
 
-Our retrieval design is also influenced by schema-aware approaches such as RAT-SQL~\cite{ratsql}. RAT-SQL addresses text-to-SQL parsing by making the structure of the database schema explicit: tables and columns are represented as graph nodes, while relations such as primary keys, foreign keys, and column-table membership are encoded as graph edges. This allows the model to reason not only over the textual form of the schema, but also over the relational connections that determine how tables and columns should be interpreted.
-
-Although our system does not adopt RAT-SQL's neural parser, it follows a similar principle at the retrieval level. Each indexed document is not a plain textual chunk, but a structured representation of a relational row. In this way, relational information that would be hidden or lost in a naive text representation is made explicit before embedding and retrieval.
-
-
-\subsection{Data Provenance}
-
-Data provenance, by explaining how the result of an operation is derived from its inputs, has proven to be a crucial concept across a wide variety of applications. As highlighted by \cite{bookProvenance}, provenance enables fundamental functionalities such as debugging queries and transformations, assessing the trustworthiness of data, interpreting complex data processing pipelines, and performing incremental maintenance of query results. It also supports explaining unexpected query outcomes and reasoning about hypothetical changes to inputs and outputs.
-
-These are the core provenance models:
-\textbf{Lineage} \cite{whyAndWhereBuneman}, based on data dependencies that track data dependencies separately for each input relation of a query.  Lineage focuses on identifying the specific input tuples that contribute to each output tuple. It provides an efficient way to trace data origin. The lineage is computed by breaking down the query into smaller parts, then computing which tuples in subqueries contributed to each intermediate result, and finally combining all their lineages to get the final answer.
-\textbf{Why provenance} \cite{whyAndWhereBuneman}, which captures sets of input tuples (witnesses) that are sufficient to produce a particular output tuple. It reflects the minimal explanations of why an answer exists.
-\textbf{How provenance} \cite{whyHowWhereprovenance}, which goes further by expressing the precise combination and multiplicity of input tuples used to compute each output.
-\textbf{Where provenance} \cite{whyAndWhereBuneman}, which focuses on the origin of individual data values. While why-provenance captures the relationship between source and output tuples, where provenance traces the exact source locations (specific rows in the input relations) from which output values are copied. This notion highlights the link between input and output attributes, but, unlike why provenance, it is not invariant under query equivalence.
-Moreover, the article covers key algorithms for provenance tracking, the computational complexity of various provenance models, and the integration of provenance computation into query engines and data management systems.
-
-One of the key techniques discussed in the article for tracking data provenance is the use of \textbf{semirings}, an algebraic framework that provides a unified way to compute and represent provenance information during query processing. A fundamental contribution in this field was achieved through the provenance \textbf{semiring framework} \cite{provenanceSemirings}, which models various forms of provenance, including why-provenance. In this framework, relations are annotated with elements of semirings and relational algebra operators are mapped to semiring operations.
-Using the semiring framework, each tuple in the database is bound with a provenance annotation. As a query is executed, these annotations are propagated and combined according to the query's structure. What makes the semiring model powerful is that it defines two operations, addition and multiplication, to determine how provenance annotations should be handled at each step of the query.
-Addition is used when a query operation (like a union) can produce the same output tuple in multiple ways. In this case, the provenance of the output is the combination of the alternative sources.
-Multiplication is used when the result depends on the combination of multiple input tuples (as in a join). Here, the provenance of the result reflects the joint contribution of those inputs.
-
-Our project is based on the notion of \textit{why-provenance}.
-Why-provenance is a fundamental provenance model originally introduced by Buneman et al. (2001) \cite{whyAndWhereBuneman} to formalize the explanation of query results based on the principles of sufficiency and minimality. In this framework, the provenance of a query result is characterized by identifying subsets of the input database, called \textit{witnesses}, each of which alone suffices to produce that result.
-\textbf{Witness sets} are derived from the semiring expression by enumerating the minimal input tuple combinations that are sufficient to produce the output tuple.
-Each multiplicative term in the provenance polynomial corresponds to one witness set.
-Formally, the \textit{set of witnesses} for a tuple $t$ in the output of a query $Q$ over a database $D$ is defined as the collection of all subsets $D' \subseteq D$ such that $t \in Q(D')$. Since this set can contain redundant witnesses that include unnecessary tuples, the notion of \textit{minimal witnesses} is introduced. Minimal witnesses are those subsets that are minimal under set inclusion, meaning they do not contain any smaller witness that also produces $t$. This minimality ensures the provenance explanations focus on essential and non-redundant parts of the input data.
-We use this concept to enhance the interpretability of outputs produced by a Retrieval-Augmented Generation (RAG) pipeline. We use the notion of \textit{witness sets}, which act as textual justifications for each item of an answer, effectively mapping the output back to its supporting retrieved content.
-\subsection{Databases and LLMs}
-Recent work has investigated how database query-processing ideas can be adapted to interactions with Large Language Models. Satriani et al. introduce Galois ~\cite{EURECOM+8182}, a system that executes SQL queries over LLMs by treating the model as a data source and by defining LLM-aware logical and physical operators. In particular, Galois introduces LLMScan and Filter-LLMScan operators, which retrieve tuples from the model either without or with pushed-down selection conditions. Their work shows that complex data-oriented queries can benefit from being decomposed into operator-level plans, and that deciding whether conditions should be pushed into the LLM call involves a trade-off between cost and result quality.
-
-Our demo system takes inspiration from this operator-oriented view, but adapts it to a different setting. In our planner-based pipelines, we introduce analogous LeafScan and FilterLeafScan steps. These steps are applied to the leaves of a generated tree plan and are used to query the LLM on smaller tasks, optionally with filter conditions pushed into the leaf. Unlike Galois, however, our system does not treat the LLM as the primary storage layer. The data source remains an explicit collection of relational tables, and the LLM is used as part of a pipeline involving retrieval, planning, structured generation, deterministic execution, and provenance explanation.
-
-This distinction is central to our use of the idea. While Galois studies how SQL execution can be optimized when the LLM itself is queried as a data source, our system studies how LLM calls can be organized around a planner when answering questions over existing tabular data.
+\subsection{Explaining query answers.}
+Database provenance records which inputs contributed to an answer.
+Buneman et al.~\cite{whyAndWhereBuneman} study which source records support
+an answer and where its values come from. Green et al.~\cite{provenanceSemirings}
+provide an algebraic way to record how inputs combine: a join requires records
+together, while different combinations may produce the same answer. Cheney
+et al.~\cite{whyHowWhereprovenance} survey these approaches. Glavic~\cite{bookProvenance} gives a broader
+account of provenance models, algorithms, and applications.
+ProvSQL~\cite{provsql} implements provenance tracking and probability
+computation in PostgreSQL; the external AP service used by our gateway builds
+on it. Our gateway makes these explanations accessible across stored,
+retrieved, and generated records, including the links accepted by the matcher.
+For example, users can see that an answer depends on a stored race, a generated
+circuit, and a model-assessed link between them. This explains how the answer
+was produced, while checking whether the generated circuit and the link are
+factually correct remains a separate task.
 
 \section{Pipeline Modes}
 
@@ -463,7 +622,10 @@ rows, propagates join-key values to connected leaves, and enriches subsequent
 retrieval queries with those bindings. This makes the evidence discovery process
 follow the join structure, although its result still depends on the recall of
 the starting leaf and the correctness of the extracted join edges. The legacy
-\code{iterative-join-aware} name remains accepted.
+\code{iterative-join-aware} name remains accepted. Enabling iterative mode on
+any browser leaf switches the whole query to iterative RAG, overriding the other
+leaf selections. Each table is visited once; inherited bindings guide semantic
+retrieval rather than exact key lookup. Local predicates are always included.
 
 \subsection{AP Explanation }
 
@@ -500,27 +662,36 @@ Shared bucket & File exchange area for generated per-table CSV files. \\
 \bottomrule
 \end{longtable}
 
-The gateway and explanation service share \code{./bucket} through different
+The gateway and explanation service share \code{./artifacts/bucket} through different
 container mount points. A process-wide lock serializes explanation pipelines
 because each run cleans and rewrites this shared directory.
 
 \subsection{Main Implementation Files}
+
+Python paths in the following table are relative to \path{src/gateway_provenance/}.
+Data preparation and local indexing commands live under \path{scripts/}; source
+CSVs live under \path{datasets/}, and generated files under \path{artifacts/}.
 
 \begin{longtable}{>{\raggedright\arraybackslash}p{0.31\textwidth} >{\raggedright\arraybackslash}p{0.61\textwidth}}
 \toprule
 \textbf{File} & \textbf{Purpose} \\
 \midrule
 \endhead
-\code{gateway.py} & FastAPI application and pipeline orchestration. \\
-\code{planner.py} & SQL parsing and structured query-plan construction using \code{sqlglot}. \\
-\code{faiss\_index\_manager.py} & Lazy loading, building, checkpointing, and persistence of FAISS indexes. \\
-\code{embedding\_strategies.py} & Embedding provider and device selection. \\
-\code{prompt.py} & Strict prompts for ordinary and join-aware leaf extraction. \\
-\code{iterative\_join\_pipeline.py} & Join-guided ordering, binding propagation, and leaf retrieval. \\
-\code{explanation\_pipeline.py} & CSV generation, explanation-service call, and Markdown rendering. \\
-\code{explanation\_client.py} & Synchronous and asynchronous AP Explanation API client. \\
-\code{json\_to\_csv.py} & Conversion of validated leaf rows into one CSV file per table. \\
-\code{prompt\_internal\_knowledge.py} & Dataset-specific prompts for the no-retrieval baseline. \\
+\path{api/app.py} & FastAPI application and pipeline orchestration. \\
+\path{planning/planner.py} & SQL parsing and structured query-plan construction using \code{sqlglot}. \\
+\path{planning/nl_to_sql.py} & Schema-constrained input resolution before planning. \\
+\path{retrieval/rag_batching.py} & Retrieval budgets, prompt measurement and evidence batching. \\
+\path{explanation/result_comparison.py} & Typed, duplicate-aware comparison with the SQL reference. \\
+\path{matching/semantic_join_pipeline.py} & Semantic mapping preparation and SQL rewriting. \\
+\path{matching/semantic_block_matching.py} & Contextual sparse blocks and relationship assessments. \\
+\path{retrieval/faiss_index_manager.py} & Lazy loading, building, checkpointing, and persistence of FAISS indexes. \\
+\path{retrieval/embedding_strategies.py} & Embedding provider and device selection. \\
+\path{llm/prompt.py} & Strict prompts for ordinary and join-aware leaf extraction. \\
+\path{pipelines/iterative_join_pipeline.py} & Join-guided ordering, binding propagation, and leaf retrieval. \\
+\path{explanation/explanation_pipeline.py} & CSV generation, explanation-service call, and Markdown rendering. \\
+\path{explanation/explanation_client.py} & Synchronous and asynchronous AP Explanation API client. \\
+\path{explanation/json_to_csv.py} & Conversion of validated leaf rows into one CSV file per table. \\
+\path{llm/prompt_internal_knowledge.py} & Dataset-specific prompts for the no-retrieval baseline. \\
 \code{ui/} & Browser interface served by the gateway. \\
 \bottomrule
 \end{longtable}
@@ -533,9 +704,11 @@ The gateway currently defines configurations for:
 
 \begin{itemize}
   \item \code{tpch}, loaded from \code{CSV\_DIR}, with its schema defined in
-        \code{tpch\_schema\_info.py}; and
+        \path{datasets/tpch_schema_info.py}; and
   \item \code{rel-f1}, loaded from \code{RELF1\_CSV\_DIR}, with schema information
-        derived from \code{schema\_profile\_relf1.json}.
+        derived from \code{schema\_profile\_relf1.json};
+  \item \code{rel\_arxiv}, loaded from \code{RELARXIV\_CSV\_DIR}; and
+  \item \code{mathe}, loaded from \code{MATHE\_CSV\_DIR}.
 \end{itemize}
 
 The request field \code{dataset} selects a configuration. If it is omitted,
@@ -759,18 +932,56 @@ The direct model baseline path performs one similarity search with \code{RETRIEV
 candidates and stops after \code{MAX\_CONTEXT\_ROWS} accepted rows. It limits the
 context to \code{MAX\_TABLES} distinct tables.
 
-Planner leaf paths use iterative retrieval. The first search requests
-\code{RETRIEVER\_K} candidates; each later iteration increases $k$ by the same
-amount. Retrieval stops after \code{MAX\_ITERATIVE\_RETRIEVALS} or when an
-iteration adds no new resolvable rows. Duplicate identifiers and rows that cannot
-be mapped back to the selected dataset are ignored.
+Planner leaf paths retrieve progressively before model extraction. They start at
+\code{RETRIEVER\_CANDIDATE\_K} candidates (10 by default in Compose) and
+double $k$ each round. If unset, the initial top-k is
+\code{RETRIEVER\_K * max(MAX\_ITERATIVE\_RETRIEVALS, 1)}; this legacy
+iteration setting does not cap rounds.
 
-When enabled, linked-row metadata may add correlated records up to
-\code{MAX\_CORRELATED\_CONTEXT\_ROWS}. The browser's context panel contains all
-retrieved and correlated rows; it is not truncated to a small preview. Dense
-retrieval is candidate selection, not proof of relevance. Exact row validation
-prevents a model from fabricating row contents, but it does not guarantee that
-all rows required for a query were retrieved.
+Rows scoring below \code{RETRIEVER\_MIN\_SIMILARITY} (default 0.3) are
+excluded. Retrieval stops when a round has no new document identities, any score
+below the threshold, or fewer documents than requested. All qualifying rows in
+the round are processed without assuming score ordering. Accepted source rows
+are deduplicated and accumulated across rounds before the model is called.
+Filtering other tables does not itself indicate document exhaustion.
+\code{MAX\_TABLES} bounds distinct context tables. Discovery also stops at a context budget (one usable model window by default),
+after two rounds without new usable source rows, or after ten rounds.
+\code{RETRIEVER\_CONTEXT\_WINDOWS},
+\code{RETRIEVER\_NO\_NEW\_ROWS\_PATIENCE}, and
+\code{RETRIEVER\_MAX\_ROUNDS} configure these limits.
+The discovery budget reserves generation/retry/instruction space and scales
+with the configured model window. Increase its window multiplier when more
+evidence should be collected for batching. Threshold
+stopping does not prove source completeness. Logs record the stopping reason.
+
+Correlated expansion is disabled in standard leaf routes. The browser context
+panel contains the full retrieved context. Dense retrieval is candidate selection,
+not proof of relevance or completeness. Exact source-value validation prevents
+altered row contents, but does not guarantee retrieval of all necessary evidence.
+
+\subsection{Model Context Windows and Evidence Batching}
+
+RAG extraction batches accumulated context before generation. Remote providers
+use \code{RAG\_CONTEXT\_TOKENS}; Ollama uses \code{OLLAMA\_NUM\_CTX} for
+both batching and runtime context. The fallback is 8192, not an upper ceiling.
+Configure the window to the deployed model/server capability. Generation reserves
+at most \code{LLM\_MAX\_TOKENS}, capped at one quarter of the window per batch,
+and an additional \code{RAG\_PROMPT\_RESERVE\_TOKENS} for retry/template overhead.
+Initial batches are constrained by prompt size only. Predicted copied-output
+size does not force splitting. Explicit provider output exhaustion discards the
+partial response and splits target rows into two child batches, preserving
+supporting context. Children may split again. A single target row that still
+exceeds output capacity fails explicitly. Repetition and generic validation
+errors do not trigger these splits.
+
+A matching local \code{RAG\_TOKENIZER\_PATH} enables tokenizer counts;
+otherwise conservative UTF-8 byte estimates are used. Source rows are never
+silently truncated. Oversized individual rows fail explicitly. Batch outputs
+are source-validated and merged by row identity in source order. Supporting
+context is repeated or split across batches so all target/support pairs are
+presented. This can increase calls and cannot guarantee reasoning that requires
+all support rows simultaneously. Smaller fallback windows are checked before
+submission; oversized fallback batches require rerunning with that provider.
 
 \section{Leaf Output Contract and Validation}
 
@@ -800,11 +1011,13 @@ Validation checks that:
   \item every item is an object with exactly \code{row\_id} and \code{values};
   \item \code{row\_id} is a string present in the retrieved target-table context;
   \item valid row identifiers are not duplicated;
-  \item \code{values} exactly equals the corresponding source row; and
+  \item \code{values} includes all required columns and every returned value matches
+  its source (projection wildcards require full source rows); and
   \item \code{values.\_\_rid\_\_}, when present, equals \code{row\_id}.
 \end{itemize}
 
-The model is called at most twice. On failure, the second prompt emphasizes the
+Each extraction batch permits at most two validation attempts; explicit output
+exhaustion immediately splits it into smaller batches. On failure, the second prompt emphasizes the
 JSON-only contract. Parsing can extract a balanced JSON array from surrounding
 model prose or a Markdown code fence, but the extracted array must still satisfy
 the strict schema above. The partial parser retains individually valid rows even
@@ -866,8 +1079,9 @@ are returned.
 \midrule
 \endhead
 \code{GET /} & Redirect to \code{/ui}. \\
-\code{GET /ui} & Serve the interactive workspace. \\
-\code{POST /ui/plan} & Build and return a SQL plan. \\
+\code{GET /ui}, \code{/ui/technical} & Serve the technical workspace. \\
+\code{GET /ui/demo} & Serve the presentation view. \\
+\code{POST /ui/plan} & Resolve SQL/NL input and return SQL, plan and resolution metadata. \\
 \code{POST /ui/run} & Run selected per-leaf pipelines and AP explanation synchronously. \\
 \code{POST /ui/run/stream} & Emit NDJSON progress events and a final result. \\
 \code{GET /ui/csv} & Inspect generated CSV files in the shared bucket. \\
@@ -918,9 +1132,9 @@ outside a trusted local environment.
 Dataset & \code{DEFAULT\_DATASET}, \code{CSV\_DIR}, \code{RELF1\_CSV\_DIR}, \code{RELF1\_SCHEMA\_PROFILE}. \\
 FAISS & \code{FAISS\_INDEX\_FOLDER}, \code{RELF1\_FAISS\_INDEX\_FOLDER}, \code{INDEX\_TABLES}, \code{RELF1\_INDEX\_TABLES}, \code{INDEX\_BATCH\_SIZE}. \\
 Embeddings & \code{EMB\_MODEL}, \code{EMB\_STRATEGY}, \code{EMB\_DEVICE}, \code{RELF1\_EMB\_MODEL}, \code{RELF1\_EMB\_STRATEGY}. \\
-Retrieval & \code{RETRIEVER\_K}, \code{MAX\_ITERATIVE\_RETRIEVALS}, \code{MAX\_CONTEXT\_ROWS}, \code{MAX\_TABLES}, \code{INCLUDE\_CORRELATED\_CONTEXT\_ROWS}, \code{MAX\_CORRELATED\_CONTEXT\_ROWS}. \\
-Ollama & \code{OLLAMA\_HOST}, \code{OLLAMA\_NUM\_CTX}, \code{OLLAMA\_REQUEST\_TIMEOUT}, \code{OLLAMA\_MODEL\_INTERNAL\_KNOWLEDGE}, and other model-specific \code{OLLAMA\_MODEL\_*} variables. \\
-Compatible LLM & \code{PLANNER\_LLM\_PROVIDER}, \code{PLANNER\_LLM\_MODEL}, \code{PLANNER\_LLM\_FALLBACK\_ENABLED}, \code{PLANNER\_LLM\_FALLBACK\_MODEL}, \code{LLM\_API\_BASE}, \code{LLM\_API\_KEY}, \code{LLM\_API\_MODEL}, \code{LLM\_API\_MODEL\_ALIASES}, \code{LLM\_SSL\_VERIFY}, \code{LLM\_CONNECT\_TIMEOUT}, \code{LLM\_READ\_TIMEOUT}, \code{LLM\_REQUEST\_TIMEOUT}, and \code{LLM\_CIRCUIT\_BREAKER\_SECONDS}. \\
+Retrieval & \code{RETRIEVER\_MIN\_SIMILARITY}, \code{RETRIEVER\_CANDIDATE\_K}, \code{RETRIEVER\_K}, \code{MAX\_ITERATIVE\_RETRIEVALS}, \code{MAX\_CONTEXT\_ROWS}, \code{MAX\_TABLES}, \code{INCLUDE\_CORRELATED\_CONTEXT\_ROWS}, \code{MAX\_CORRELATED\_CONTEXT\_ROWS}. \\
+Ollama & \code{OLLAMA\_HOST}, \code{OLLAMA\_NUM\_CTX}, \code{OLLAMA\_MODEL\_INTERNAL\_KNOWLEDGE}, and other model-specific \code{OLLAMA\_MODEL\_*} variables. \\
+Compatible LLM & \code{PLANNER\_LLM\_PROVIDER}, \code{PLANNER\_LLM\_MODEL}, \code{PLANNER\_LLM\_FALLBACK\_ENABLED}, \code{PLANNER\_LLM\_FALLBACK\_MODEL}, \code{LLM\_API\_BASE}, \code{LLM\_API\_KEY}, \code{LLM\_API\_MODEL}, \code{LLM\_API\_MODEL\_ALIASES}, \code{LLM\_SSL\_VERIFY}, \code{LLM\_TIMEOUT}, \code{LLM\_MAX\_TOKENS}, and \code{LLM\_CIRCUIT\_BREAKER\_SECONDS}. \\
 Explanation & \code{EXPLANATION\_URL}, \code{EXPLANATION\_ENDPOINT}, \code{EXPLANATION\_BUCKET\_DIR}, \code{EXPLANATION\_REQUEST\_TIMEOUT}, \code{EXPLANATION\_CSV\_DELIMITER}, \code{EXPLANATION\_KEEP\_ROWNUM}. \\
 Rendering and logging & \code{GATEWAY\_RESPONSE\_FORMAT}, \code{GATEWAY\_MARKDOWN\_INCLUDE\_RAW}, \code{GATEWAY\_MARKDOWN\_MAX\_ROWS}, \code{GATEWAY\_LOG\_PATH}. \\
 \bottomrule
@@ -941,6 +1155,8 @@ Rendering and logging & \code{GATEWAY\_RESPONSE\_FORMAT}, \code{GATEWAY\_MARKDOW
 
 \begin{lstlisting}[style=codestyle]
 git lfs pull
+cp .env.example .env
+# Configure the model endpoint and credentials in .env.
 docker compose up -d --build
 docker compose ps
 \end{lstlisting}
@@ -959,7 +1175,7 @@ docker compose logs -f gateway
 
 \begin{itemize}
   \item Ollama model data is stored in the \code{ollama\_data} volume.
-  \item PostgreSQL state is stored in \code{wp4\_poc\_postgres\_data}.
+  \item AP PostgreSQL state is stored in \code{explanation\_postgres\_1\_12\_data}. The optional \code{legacy-mathe} Compose profile uses \code{wp4\_poc\_postgres\_data} and requires an external SQL dump.
   \item Indexes, datasets, logs, UI files, and the shared CSV bucket are
         bind-mounted from the repository.
 \end{itemize}

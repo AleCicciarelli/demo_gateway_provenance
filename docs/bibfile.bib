@@ -1,46 +1,40 @@
 % !TeX root = demo_gateway_documentation.tex
-@conference{EURECOM+8182,
-  author = {Satriani, Dario and  Veltri, Enzo and  Santoro, Donatello and  Rosato, Sara and  Varriale, Simone and  Papotti, Paolo},
-  title = {Logical and physical optimizations for SQL query execution over large language models},
-  booktitle = {SIGMOD/PODS 2025, ACM International Conference on Management of Data, June 22-27, 2025, Berlin, Germany / Also published in Proceedings of the ACM on Management of Data, Vol. 3, Issue 3, Article N°181},
+@article{EURECOM+8182,
+  author = {Satriani, Dario and Veltri, Enzo and Santoro, Donatello and Rosato, Sara and Varriale, Simone and Papotti, Paolo},
+  title = {Logical and Physical Optimizations for {SQL} Query Execution over Large Language Models},
+  journal = {Proceedings of the ACM on Management of Data},
+  volume = {3},
+  number = {3},
+  articleno = {181},
   year = {2025},
-  editor = {ACM},
-  address = {Berlin},
-  note = {© ACM, 2025. This is the author\&\#039;s version of the work. It is posted here by permission of ACM for your personal use. Not for redistribution. The definitive version was published in SIGMOD/PODS 2025, ACM International Conference on Management of Data, June 22-27, 2025, Berlin, Germany / Also published in Proceedings of the ACM on Management of Data, Vol. 3, Issue 3, Article N°181 https://doi.org/10.1145/3725411},
+  doi = {10.1145/3725411}
 }
 
 @misc{yu2025tableragretrievalaugmentedgeneration,
-      title={TableRAG: A Retrieval Augmented Generation Framework for Heterogeneous Document Reasoning}, 
+      title={{TableRAG}: A Retrieval Augmented Generation Framework for Heterogeneous Document Reasoning}, 
       author={Xiaohan Yu and Pu Jian and Chong Chen},
       year={2025},
       eprint={2506.10380},
+      howpublished={arXiv:2506.10380},
       archivePrefix={arXiv},
       primaryClass={cs.CL},
       url={https://arxiv.org/abs/2506.10380}, 
 }
 
-@article{ratsql,
-  author       = {Bailin Wang and
-                  Richard Shin and
-                  Xiaodong Liu and
-                  Oleksandr Polozov and
-                  Matthew Richardson},
-  title        = {{RAT-SQL:} Relation-Aware Schema Encoding and Linking for Text-to-SQL
-                  Parsers},
-  journal      = {CoRR},
-  volume       = {abs/1911.04942},
-  year         = {2019},
-  url          = {http://arxiv.org/abs/1911.04942},
-  eprinttype   = {arXiv},
-  eprint       = {1911.04942},
-  timestamp    = {Mon, 30 May 2022 13:48:56 +0200},
-  biburl       = {https://dblp.org/rec/journals/corr/abs-1911-04942.bib},
-  bibsource    = {dblp computer science bibliography, https://dblp.org}
+@inproceedings{ratsql,
+  author = {Wang, Bailin and Shin, Richard and Liu, Xiaodong and Polozov, Oleksandr and Richardson, Matthew},
+  title = {{RAT-SQL}: Relation-Aware Schema Encoding and Linking for Text-to-{SQL} Parsers},
+  booktitle = {Proceedings of the 58th Annual Meeting of the Association for Computational Linguistics},
+  pages = {7567--7578},
+  year = {2020},
+  publisher = {Association for Computational Linguistics},
+  doi = {10.18653/v1/2020.acl-main.677},
+  url = {https://aclanthology.org/2020.acl-main.677/}
 }
 
 @article{whyHowWhereprovenance,
   title={Provenance in databases: Why, how, and where},
-  author={Cheney, James and Chiticariu, Laura and Tan, Wang-Chiew and others},
+  author={Cheney, James and Chiticariu, Laura and Tan, Wang-Chiew},
   journal={Foundations and Trends{\textregistered} in Databases},
   volume={1},
   number={4},
@@ -51,7 +45,7 @@
 
 @inproceedings{whyAndWhereBuneman,
   title={Why and where: A characterization of data provenance},
-  author={Buneman, Peter and Khanna, Sanjeev and Wang-Chiew, Tan},
+  author={Buneman, Peter and Khanna, Sanjeev and Tan, Wang-Chiew},
   booktitle={International conference on database theory},
   pages={316--330},
   year={2001},
@@ -77,4 +71,37 @@
   doi          = {10.1561/1900000068},
   publisher    = {Now Publishers},
   note         = {Illinois Institute of Technology}
+}
+
+@misc{lotus,
+  author = {Patel, Liana and Jha, Siddharth and Pan, Melissa and Gupta, Harshit and Asawa, Parth and Guestrin, Carlos and Zaharia, Matei},
+  title = {Semantic Operators: A Declarative Model for Rich, {AI}-based Data Processing},
+  year = {2025},
+  eprint = {2407.11418},
+  howpublished = {arXiv:2407.11418v3},
+  archivePrefix = {arXiv},
+  note = {Version 3},
+  url = {https://arxiv.org/abs/2407.11418v3}
+}
+
+@misc{semasql,
+  author = {Lin, Yin and Zeng, Tianjing and Ding, Zhongjun and Zhu, Rong and Ding, Bolin and Jagadish, H. V. and Zhou, Jingren},
+  title = {{SEMA-SQL}: Beyond Traditional Relational Querying with Large Language Models},
+  year = {2026},
+  eprint = {2604.23477},
+  howpublished = {arXiv:2604.23477v2},
+  archivePrefix = {arXiv},
+  note = {Preprint, version 2},
+  url = {https://arxiv.org/abs/2604.23477v2}
+}
+
+@article{provsql,
+  author = {Senellart, Pierre and Jachiet, Louis and Maniu, Silviu and Ramusat, Yann},
+  title = {{ProvSQL}: Provenance and Probability Management in {PostgreSQL}},
+  journal = {Proceedings of the VLDB Endowment},
+  volume = {11},
+  number = {12},
+  pages = {2034--2037},
+  year = {2018},
+  doi = {10.14778/3229863.3236253}
 }

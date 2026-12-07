@@ -1,0 +1,580 @@
+{
+  "tables": {
+    "assessment": {
+      "columns": {
+        "id": {
+          "type": "bigint"
+        },
+        "student_id": {
+          "type": "bigint"
+        },
+        "question_id": {
+          "type": "bigint"
+        },
+        "topic": {
+          "type": "bigint"
+        },
+        "subtopic": {
+          "type": "bigint"
+        },
+        "question_level": {
+          "type": "bigint"
+        },
+        "answer": {
+          "type": "bigint"
+        },
+        "date": {
+          "type": "timestamp with time zone"
+        },
+        "duration": {
+          "type": "bigint"
+        },
+        "option_selected": {
+          "type": "bigint"
+        },
+        "assessment_rownum": {
+          "type": "text"
+        }
+      },
+      "primary_key_candidates": [
+        {
+          "columns": [
+            "id"
+          ]
+        }
+      ],
+      "row_count": 20616
+    },
+    "last_assessment_levels": {
+      "columns": {
+        "student_id": {
+          "type": "bigint"
+        },
+        "topic": {
+          "type": "bigint"
+        },
+        "subtopic": {
+          "type": "bigint"
+        },
+        "last_level": {
+          "type": "bigint"
+        },
+        "last_date": {
+          "type": "timestamp with time zone"
+        },
+        "last_assessment_levels_rownum": {
+          "type": "text"
+        }
+      },
+      "primary_key_candidates": [],
+      "row_count": 8109
+    },
+    "material_top_sub": {
+      "columns": {
+        "id": {
+          "type": "bigint"
+        },
+        "platformmaterialid": {
+          "type": "bigint"
+        },
+        "platformtopicid": {
+          "type": "bigint"
+        },
+        "platformsubtopicid": {
+          "type": "bigint"
+        },
+        "material_top_sub_rownum": {
+          "type": "text"
+        }
+      },
+      "primary_key_candidates": [
+        {
+          "columns": [
+            "id"
+          ]
+        }
+      ],
+      "row_count": 932
+    },
+    "material_type": {
+      "columns": {
+        "id": {
+          "type": "bigint"
+        },
+        "description": {
+          "type": "character varying(25)"
+        },
+        "material_type_rownum": {
+          "type": "text"
+        }
+      },
+      "primary_key_candidates": [
+        {
+          "columns": [
+            "id"
+          ]
+        }
+      ],
+      "row_count": 3
+    },
+    "platform__keywords": {
+      "columns": {
+        "id": {
+          "type": "bigint"
+        },
+        "id_top": {
+          "type": "bigint DEFAULT '0'::bigint"
+        },
+        "id_sub": {
+          "type": "bigint"
+        },
+        "name": {
+          "type": "character varying(255)"
+        },
+        "hidden": {
+          "type": "integer DEFAULT 0"
+        },
+        "platform__keywords_rownum": {
+          "type": "text"
+        }
+      },
+      "primary_key_candidates": [
+        {
+          "columns": [
+            "id"
+          ]
+        }
+      ],
+      "row_count": 399
+    },
+    "platform__sna__questions": {
+      "columns": {
+        "id": {
+          "type": "bigint"
+        },
+        "id_lect": {
+          "type": "bigint"
+        },
+        "description": {
+          "type": "text"
+        },
+        "topic": {
+          "type": "integer"
+        },
+        "subtopic": {
+          "type": "integer"
+        },
+        "question": {
+          "type": "text"
+        },
+        "level": {
+          "type": "character varying(50)"
+        },
+        "answer1": {
+          "type": "text"
+        },
+        "answer2": {
+          "type": "text"
+        },
+        "answer3": {
+          "type": "text"
+        },
+        "answer4": {
+          "type": "text"
+        },
+        "file_name": {
+          "type": "character varying(250) DEFAULT NULL::character varying"
+        },
+        "file_ext": {
+          "type": "character varying(5) DEFAULT NULL::character varying"
+        },
+        "date": {
+          "type": "timestamp with time zone"
+        },
+        "validate": {
+          "type": "integer"
+        },
+        "validate_date": {
+          "type": "timestamp with time zone"
+        },
+        "validate_by": {
+          "type": "bigint"
+        },
+        "newlevel": {
+          "type": "bigint"
+        },
+        "algorithmlevel": {
+          "type": "bigint"
+        },
+        "checked": {
+          "type": "bigint"
+        },
+        "platform__sna__questions_rownum": {
+          "type": "text"
+        }
+      },
+      "primary_key_candidates": [
+        {
+          "columns": [
+            "id"
+          ]
+        }
+      ],
+      "row_count": 1913
+    },
+    "platform__subtopic": {
+      "columns": {
+        "id": {
+          "type": "bigint"
+        },
+        "id_top": {
+          "type": "bigint"
+        },
+        "name": {
+          "type": "character varying(250)"
+        },
+        "hidden": {
+          "type": "integer"
+        },
+        "platform__subtopic_rownum": {
+          "type": "text"
+        }
+      },
+      "primary_key_candidates": [
+        {
+          "columns": [
+            "id"
+          ]
+        }
+      ],
+      "row_count": 22
+    },
+    "platform__topic": {
+      "columns": {
+        "id": {
+          "type": "bigint"
+        },
+        "name": {
+          "type": "character varying(250)"
+        },
+        "hidden": {
+          "type": "integer"
+        },
+        "platform__topic_rownum": {
+          "type": "text"
+        }
+      },
+      "primary_key_candidates": [
+        {
+          "columns": [
+            "id"
+          ]
+        }
+      ],
+      "row_count": 15
+    },
+    "platform_keyword_snaquestion": {
+      "columns": {
+        "platformkeywordid": {
+          "type": "bigint"
+        },
+        "platformsnaquestionid": {
+          "type": "bigint"
+        },
+        "platform_keyword_snaquestion_rownum": {
+          "type": "text"
+        }
+      },
+      "primary_key_candidates": [
+        {
+          "columns": [
+            "platformkeywordid",
+            "platformsnaquestionid"
+          ]
+        }
+      ],
+      "row_count": 4812
+    },
+    "platform_material_keyword": {
+      "columns": {
+        "platformmaterialid": {
+          "type": "bigint"
+        },
+        "platformkeywordid": {
+          "type": "bigint"
+        },
+        "platform_material_keyword_rownum": {
+          "type": "text"
+        }
+      },
+      "primary_key_candidates": [],
+      "row_count": 1950
+    },
+    "platform_materials": {
+      "columns": {
+        "id": {
+          "type": "bigint"
+        },
+        "id_lect": {
+          "type": "bigint"
+        },
+        "title": {
+          "type": "character varying(255)"
+        },
+        "author": {
+          "type": "character varying(255)"
+        },
+        "type": {
+          "type": "bigint"
+        },
+        "description": {
+          "type": "text"
+        },
+        "link": {
+          "type": "character varying(255)"
+        },
+        "languages": {
+          "type": "character varying(255) DEFAULT NULL::character varying"
+        },
+        "file_name": {
+          "type": "character varying(255) DEFAULT NULL::character varying"
+        },
+        "file_ext": {
+          "type": "character varying(5) DEFAULT NULL::character varying"
+        },
+        "date": {
+          "type": "timestamp with time zone"
+        },
+        "validate": {
+          "type": "integer"
+        },
+        "validate_date": {
+          "type": "timestamp with time zone"
+        },
+        "validate_by": {
+          "type": "bigint"
+        },
+        "clicks": {
+          "type": "bigint DEFAULT '0'::bigint"
+        },
+        "platform_materials_rownum": {
+          "type": "text"
+        }
+      },
+      "primary_key_candidates": [
+        {
+          "columns": [
+            "id"
+          ]
+        }
+      ],
+      "row_count": 912
+    }
+  },
+  "foreign_key_candidates": [
+    {
+      "from_table": "assessment",
+      "from_columns": [
+        "topic"
+      ],
+      "name_similarity": 1.0,
+      "source": "declared_foreign_key",
+      "to_table": "platform__topic",
+      "to_columns": [
+        "id"
+      ]
+    },
+    {
+      "from_table": "assessment",
+      "from_columns": [
+        "subtopic"
+      ],
+      "name_similarity": 1.0,
+      "source": "declared_foreign_key",
+      "to_table": "platform__subtopic",
+      "to_columns": [
+        "id"
+      ]
+    },
+    {
+      "from_table": "assessment",
+      "from_columns": [
+        "question_id"
+      ],
+      "name_similarity": 1.0,
+      "source": "declared_foreign_key",
+      "to_table": "platform__sna__questions",
+      "to_columns": [
+        "id"
+      ]
+    },
+    {
+      "from_table": "last_assessment_levels",
+      "from_columns": [
+        "subtopic"
+      ],
+      "name_similarity": 1.0,
+      "source": "declared_foreign_key",
+      "to_table": "platform__subtopic",
+      "to_columns": [
+        "id"
+      ]
+    },
+    {
+      "from_table": "last_assessment_levels",
+      "from_columns": [
+        "topic"
+      ],
+      "name_similarity": 1.0,
+      "source": "declared_foreign_key",
+      "to_table": "platform__topic",
+      "to_columns": [
+        "id"
+      ]
+    },
+    {
+      "from_table": "material_top_sub",
+      "from_columns": [
+        "platformmaterialid"
+      ],
+      "name_similarity": 1.0,
+      "source": "declared_foreign_key",
+      "to_table": "platform_materials",
+      "to_columns": [
+        "id"
+      ]
+    },
+    {
+      "from_table": "material_top_sub",
+      "from_columns": [
+        "platformsubtopicid"
+      ],
+      "name_similarity": 1.0,
+      "source": "declared_foreign_key",
+      "to_table": "platform__subtopic",
+      "to_columns": [
+        "id"
+      ]
+    },
+    {
+      "from_table": "material_top_sub",
+      "from_columns": [
+        "platformtopicid"
+      ],
+      "name_similarity": 1.0,
+      "source": "declared_foreign_key",
+      "to_table": "platform__topic",
+      "to_columns": [
+        "id"
+      ]
+    },
+    {
+      "from_table": "platform_materials",
+      "from_columns": [
+        "type"
+      ],
+      "name_similarity": 1.0,
+      "source": "declared_foreign_key",
+      "to_table": "material_type",
+      "to_columns": [
+        "id"
+      ]
+    },
+    {
+      "from_table": "platform__keywords",
+      "from_columns": [
+        "id_top"
+      ],
+      "name_similarity": 1.0,
+      "source": "declared_foreign_key",
+      "to_table": "platform__topic",
+      "to_columns": [
+        "id"
+      ]
+    },
+    {
+      "from_table": "platform__keywords",
+      "from_columns": [
+        "id_sub"
+      ],
+      "name_similarity": 1.0,
+      "source": "declared_foreign_key",
+      "to_table": "platform__subtopic",
+      "to_columns": [
+        "id"
+      ]
+    },
+    {
+      "from_table": "platform__sna__questions",
+      "from_columns": [
+        "topic"
+      ],
+      "name_similarity": 1.0,
+      "source": "declared_foreign_key",
+      "to_table": "platform__topic",
+      "to_columns": [
+        "id"
+      ]
+    },
+    {
+      "from_table": "platform__sna__questions",
+      "from_columns": [
+        "subtopic"
+      ],
+      "name_similarity": 1.0,
+      "source": "declared_foreign_key",
+      "to_table": "platform__subtopic",
+      "to_columns": [
+        "id"
+      ]
+    },
+    {
+      "from_table": "platform_keyword_snaquestion",
+      "from_columns": [
+        "platformkeywordid"
+      ],
+      "name_similarity": 1.0,
+      "source": "declared_foreign_key",
+      "to_table": "platform__keywords",
+      "to_columns": [
+        "id"
+      ]
+    },
+    {
+      "from_table": "platform_keyword_snaquestion",
+      "from_columns": [
+        "platformsnaquestionid"
+      ],
+      "name_similarity": 1.0,
+      "source": "declared_foreign_key",
+      "to_table": "platform__sna__questions",
+      "to_columns": [
+        "id"
+      ]
+    },
+    {
+      "from_table": "platform_material_keyword",
+      "from_columns": [
+        "platformmaterialid"
+      ],
+      "name_similarity": 1.0,
+      "source": "declared_foreign_key",
+      "to_table": "platform_materials",
+      "to_columns": [
+        "id"
+      ]
+    },
+    {
+      "from_table": "platform_material_keyword",
+      "from_columns": [
+        "platformkeywordid"
+      ],
+      "name_similarity": 1.0,
+      "source": "declared_foreign_key",
+      "to_table": "platform__keywords",
+      "to_columns": [
+        "id"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,222 @@
+[
+  {
+    "id": "mathe_01",
+    "joins": 0,
+    "kind": "selection",
+    "question": "Which topics are visible (hidden = 0)? Return topic IDs and names.",
+    "sql": "SELECT id, name FROM platform__topic WHERE hidden = 0;",
+    "validation": {
+      "engine": "SQLite",
+      "result_rows": 15
+    }
+  },
+  {
+    "id": "mathe_02",
+    "joins": 0,
+    "kind": "selection",
+    "question": "Which materials have “integration” in their title? Return material IDs and titles.",
+    "sql": "SELECT id, title FROM platform_materials WHERE LOWER(title) LIKE '%integration%';",
+    "validation": {
+      "engine": "SQLite",
+      "result_rows": 201
+    }
+  },
+  {
+    "id": "mathe_03",
+    "joins": 0,
+    "kind": "selection",
+    "question": "What are the title, author, description, and link of “Change to polar coordinates in double integration”?",
+    "sql": "SELECT title, author, description, link FROM platform_materials WHERE title = 'Change to polar coordinates in double integration';",
+    "validation": {
+      "engine": "SQLite",
+      "result_rows": 1
+    }
+  },
+  {
+    "id": "mathe_04",
+    "joins": 0,
+    "kind": "selection",
+    "question": "Which Basic-level questions belong to topic ID 14? Return question IDs and question text.",
+    "sql": "SELECT id, question FROM platform__sna__questions WHERE topic = 14 AND level = 'Basic';",
+    "validation": {
+      "engine": "SQLite",
+      "result_rows": 35
+    }
+  },
+  {
+    "id": "mathe_05",
+    "joins": 1,
+    "kind": "selection",
+    "question": "Which subtopics belong to Differentiation? Return subtopic IDs and names.",
+    "sql": "SELECT s.id, s.name\nFROM platform__subtopic s\nJOIN platform__topic t ON s.id_top = t.id\nWHERE t.name = 'Differentiation';",
+    "validation": {
+      "engine": "SQLite",
+      "result_rows": 3
+    }
+  },
+  {
+    "id": "mathe_06",
+    "joins": 1,
+    "kind": "selection",
+    "question": "Which Basic-level questions are in Statistics? Return question IDs and question text.",
+    "sql": "SELECT q.id, q.question\nFROM platform__sna__questions q\nJOIN platform__topic t ON q.topic = t.id\nWHERE t.name = 'Statistics' AND q.level = 'Basic';",
+    "validation": {
+      "engine": "SQLite",
+      "result_rows": 35
+    }
+  },
+  {
+    "id": "mathe_07",
+    "joins": 1,
+    "kind": "selection",
+    "question": "Which materials are Video Lessons? Return material IDs and titles.",
+    "sql": "SELECT m.id, m.title\nFROM platform_materials m\nJOIN material_type ty ON m.type = ty.id\nWHERE ty.description = 'Video Lesson';",
+    "validation": {
+      "engine": "SQLite",
+      "result_rows": 233
+    }
+  },
+  {
+    "id": "mathe_08",
+    "joins": 1,
+    "kind": "selection",
+    "question": "Which keywords belong to Linear Algebra? Return keyword IDs and names.",
+    "sql": "SELECT k.id, k.name\nFROM platform__keywords k\nJOIN platform__topic t ON k.id_top = t.id\nWHERE t.name = 'Linear Algebra';",
+    "validation": {
+      "engine": "SQLite",
+      "result_rows": 63
+    }
+  },
+  {
+    "id": "mathe_09",
+    "joins": 2,
+    "kind": "selection",
+    "question": "Which materials are assigned to Integration through material_top_sub? Return distinct material IDs and titles.",
+    "sql": "SELECT DISTINCT m.id, m.title\nFROM platform_materials m\nJOIN material_top_sub ms ON m.id = ms.platformmaterialid\nJOIN platform__topic t ON ms.platformtopicid = t.id\nWHERE t.name = 'Integration';",
+    "validation": {
+      "engine": "SQLite",
+      "result_rows": 286
+    }
+  },
+  {
+    "id": "mathe_10",
+    "joins": 2,
+    "kind": "selection",
+    "question": "Which materials are assigned to Double Integration? Return distinct material IDs and titles.",
+    "sql": "SELECT DISTINCT m.id, m.title\nFROM platform_materials m\nJOIN material_top_sub ms ON m.id = ms.platformmaterialid\nJOIN platform__subtopic s ON ms.platformsubtopicid = s.id\nWHERE s.name = 'Double Integration';",
+    "validation": {
+      "engine": "SQLite",
+      "result_rows": 54
+    }
+  },
+  {
+    "id": "mathe_11",
+    "joins": 2,
+    "kind": "selection",
+    "question": "Which questions are tagged with “Trigonometric functions”? Return distinct question IDs and question text.",
+    "sql": "SELECT DISTINCT q.id, q.question\nFROM platform__sna__questions q\nJOIN platform_keyword_snaquestion qk ON q.id = qk.platformsnaquestionid\nJOIN platform__keywords k ON qk.platformkeywordid = k.id\nWHERE k.name = 'Trigonometric functions';",
+    "validation": {
+      "engine": "SQLite",
+      "result_rows": 15
+    }
+  },
+  {
+    "id": "mathe_12",
+    "joins": 2,
+    "kind": "selection",
+    "question": "Which materials are tagged with “Trigonometric functions”? Return distinct material IDs and titles.",
+    "sql": "SELECT DISTINCT m.id, m.title\nFROM platform_materials m\nJOIN platform_material_keyword mk ON m.id = mk.platformmaterialid\nJOIN platform__keywords k ON mk.platformkeywordid = k.id\nWHERE k.name = 'Trigonometric functions';",
+    "validation": {
+      "engine": "SQLite",
+      "result_rows": 6
+    }
+  },
+  {
+    "id": "mathe_13",
+    "joins": 3,
+    "kind": "selection",
+    "question": "Which Video Lessons are assigned to Integration? Return distinct material IDs and titles.",
+    "sql": "SELECT DISTINCT m.id, m.title\nFROM platform_materials m\nJOIN material_type ty ON m.type = ty.id\nJOIN material_top_sub ms ON m.id = ms.platformmaterialid\nJOIN platform__topic t ON ms.platformtopicid = t.id\nWHERE ty.description = 'Video Lesson' AND t.name = 'Integration';",
+    "validation": {
+      "engine": "SQLite",
+      "result_rows": 21
+    }
+  },
+  {
+    "id": "mathe_14",
+    "joins": 4,
+    "kind": "selection",
+    "question": "Which materials share a keyword with question ID 79? Return distinct material IDs, titles, and shared keyword names.",
+    "sql": "SELECT DISTINCT m.id, m.title, k.name\nFROM platform__sna__questions q\nJOIN platform_keyword_snaquestion qk ON q.id = qk.platformsnaquestionid\nJOIN platform__keywords k ON qk.platformkeywordid = k.id\nJOIN platform_material_keyword mk ON k.id = mk.platformkeywordid\nJOIN platform_materials m ON mk.platformmaterialid = m.id\nWHERE q.id = 79;",
+    "validation": {
+      "engine": "SQLite",
+      "result_rows": 12
+    }
+  },
+  {
+    "id": "mathe_15",
+    "joins": 1,
+    "kind": "selection",
+    "question": "Which questions has student ID 36 been assessed on? Return assessment IDs, question IDs, question text, and recorded answers.",
+    "sql": "SELECT a.id AS assessment_id, q.id AS question_id, q.question, a.answer\nFROM assessment a\nJOIN platform__sna__questions q ON a.question_id = q.id\nWHERE a.student_id = 36;",
+    "validation": {
+      "engine": "SQLite",
+      "result_rows": 76
+    }
+  },
+  {
+    "id": "mathe_16",
+    "joins": 1,
+    "kind": "selection",
+    "question": "What recorded last levels does student ID 36 have for Differentiation? Return topic name, subtopic ID, last level, and last date.",
+    "sql": "SELECT t.name, l.subtopic, l.last_level, l.last_date\nFROM last_assessment_levels l\nJOIN platform__topic t ON l.topic = t.id\nWHERE l.student_id = 36 AND t.name = 'Differentiation';",
+    "validation": {
+      "engine": "SQLite",
+      "result_rows": 10
+    }
+  },
+  {
+    "id": "mathe_17",
+    "joins": 1,
+    "kind": "aggregation",
+    "question": "How many questions are recorded for each topic with at least one question? Return topic IDs, names, and question counts.",
+    "sql": "SELECT t.id, t.name, COUNT(q.id) AS question_count\nFROM platform__topic t\nJOIN platform__sna__questions q ON t.id = q.topic\nGROUP BY t.id, t.name;",
+    "validation": {
+      "engine": "SQLite",
+      "result_rows": 15
+    }
+  },
+  {
+    "id": "mathe_18",
+    "joins": 2,
+    "kind": "aggregation",
+    "question": "How many distinct materials are assigned to each topic with at least one material?",
+    "sql": "SELECT t.id, t.name, COUNT(DISTINCT m.id) AS material_count\nFROM platform__topic t\nJOIN material_top_sub ms ON t.id = ms.platformtopicid\nJOIN platform_materials m ON ms.platformmaterialid = m.id\nGROUP BY t.id, t.name;",
+    "validation": {
+      "engine": "SQLite",
+      "result_rows": 15
+    }
+  },
+  {
+    "id": "mathe_19",
+    "joins": 1,
+    "kind": "aggregation",
+    "question": "How many assessment records does student ID 36 have for each topic with at least one record?",
+    "sql": "SELECT t.id, t.name, COUNT(a.id) AS assessment_count\nFROM assessment a\nJOIN platform__topic t ON a.topic = t.id\nWHERE a.student_id = 36\nGROUP BY t.id, t.name;",
+    "validation": {
+      "engine": "SQLite",
+      "result_rows": 4
+    }
+  },
+  {
+    "id": "mathe_20",
+    "joins": 1,
+    "kind": "aggregation",
+    "question": "For Statistics, how many questions are recorded at each textual level?",
+    "sql": "SELECT q.level, COUNT(q.id) AS question_count\nFROM platform__sna__questions q\nJOIN platform__topic t ON q.topic = t.id\nWHERE t.name = 'Statistics'\nGROUP BY q.level;",
+    "validation": {
+      "engine": "SQLite",
+      "result_rows": 2
+    }
+  }
+]

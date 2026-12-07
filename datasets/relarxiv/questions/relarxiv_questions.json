@@ -1,0 +1,222 @@
+[
+  {
+    "id": "arxiv_01",
+    "joins": 0,
+    "kind": "selection",
+    "question": "Which papers submitted in January 2023 have “neural” in their title? Return paper IDs and titles.",
+    "sql": "SELECT p.\"Paper_ID\", p.\"Title\"\nFROM papers p\nWHERE p.\"Submission_Date\" >= '2023-01-01'\n  AND p.\"Submission_Date\" < '2023-02-01'\n  AND LOWER(p.\"Title\") LIKE '%neural%';",
+    "validation": {
+      "engine": "DuckDB",
+      "result_rows": 35
+    }
+  },
+  {
+    "id": "arxiv_02",
+    "joins": 0,
+    "kind": "aggregation",
+    "question": "How many papers were submitted during 2023?",
+    "sql": "SELECT COUNT(*) AS paper_count\nFROM papers p\nWHERE p.\"Submission_Date\" >= '2023-01-01'\n  AND p.\"Submission_Date\" < '2024-01-01';",
+    "validation": {
+      "engine": "DuckDB",
+      "result_rows": 1
+    }
+  },
+  {
+    "id": "arxiv_03",
+    "joins": 0,
+    "kind": "selection",
+    "question": "Which authors have a recorded, nonempty ORCID? Return author IDs, names, and ORCIDs.",
+    "sql": "SELECT a.\"Author_ID\", a.\"Name\", a.\"ORCID\"\nFROM authors a\nWHERE a.\"ORCID\" IS NOT NULL AND TRIM(a.\"ORCID\") <> '';",
+    "validation": {
+      "engine": "DuckDB",
+      "result_rows": 143691
+    }
+  },
+  {
+    "id": "arxiv_04",
+    "joins": 1,
+    "kind": "selection",
+    "question": "Which papers submitted in January 2023 have primary category code 42? Return paper IDs, titles, and the category code.",
+    "sql": "SELECT p.\"Paper_ID\", p.\"Title\", c.\"Category\"\nFROM papers p\nJOIN categories c ON p.\"Primary_Category_ID\" = c.\"Category_ID\"\nWHERE c.\"Category\" = 42\n  AND p.\"Submission_Date\" >= '2023-01-01'\n  AND p.\"Submission_Date\" < '2023-02-01';",
+    "validation": {
+      "engine": "DuckDB",
+      "result_rows": 6
+    }
+  },
+  {
+    "id": "arxiv_05",
+    "joins": 1,
+    "kind": "aggregation",
+    "question": "How many distinct papers from 2023 does each primary category contain? Return category IDs, codes, and counts for categories with at least one paper.",
+    "sql": "SELECT c.\"Category_ID\", c.\"Category\", COUNT(DISTINCT p.\"Paper_ID\") AS paper_count\nFROM papers p\nJOIN categories c ON p.\"Primary_Category_ID\" = c.\"Category_ID\"\nWHERE p.\"Submission_Date\" >= '2023-01-01'\n  AND p.\"Submission_Date\" < '2024-01-01'\nGROUP BY c.\"Category_ID\", c.\"Category\";",
+    "validation": {
+      "engine": "DuckDB",
+      "result_rows": 51
+    }
+  },
+  {
+    "id": "arxiv_06",
+    "joins": 1,
+    "kind": "selection",
+    "question": "Who are the authors linked to paper ID 0? Return each distinct author ID and name.",
+    "sql": "SELECT DISTINCT a.\"Author_ID\", a.\"Name\"\nFROM paperauthors pa\nJOIN authors a ON pa.\"Author_ID\" = a.\"Author_ID\"\nWHERE pa.\"Paper_ID\" = 0;",
+    "validation": {
+      "engine": "DuckDB",
+      "result_rows": 1
+    }
+  },
+  {
+    "id": "arxiv_07",
+    "joins": 2,
+    "kind": "selection",
+    "question": "Which papers are attributed to author ID 0? Return distinct paper IDs and titles, together with the author name.",
+    "sql": "SELECT DISTINCT p.\"Paper_ID\", p.\"Title\", a.\"Name\"\nFROM authors a\nJOIN paperauthors pa ON a.\"Author_ID\" = pa.\"Author_ID\"\nJOIN papers p ON pa.\"Paper_ID\" = p.\"Paper_ID\"\nWHERE a.\"Author_ID\" = 0;",
+    "validation": {
+      "engine": "DuckDB",
+      "result_rows": 1
+    }
+  },
+  {
+    "id": "arxiv_08",
+    "joins": 2,
+    "kind": "selection",
+    "question": "Which distinct citing–cited paper pairs have a citing paper submitted in January 2023? Return both paper IDs and titles.",
+    "sql": "SELECT DISTINCT src.\"Paper_ID\" AS citing_id, src.\"Title\" AS citing_title,\n       dst.\"Paper_ID\" AS cited_id, dst.\"Title\" AS cited_title\nFROM citations ci\nJOIN papers src ON ci.\"Paper_ID\" = src.\"Paper_ID\"\nJOIN papers dst ON ci.\"References_Paper_ID\" = dst.\"Paper_ID\"\nWHERE src.\"Submission_Date\" >= '2023-01-01'\n  AND src.\"Submission_Date\" < '2023-02-01';",
+    "validation": {
+      "engine": "DuckDB",
+      "result_rows": 34632
+    }
+  },
+  {
+    "id": "arxiv_09",
+    "joins": 2,
+    "kind": "selection",
+    "question": "Which papers have category code 42 assigned through the paperCategories table? Return distinct paper IDs and titles.",
+    "sql": "SELECT DISTINCT p.\"Paper_ID\", p.\"Title\"\nFROM papers p\nJOIN papercategories pc ON p.\"Paper_ID\" = pc.\"Paper_ID\"\nJOIN categories c ON pc.\"Category_ID\" = c.\"Category_ID\"\nWHERE c.\"Category\" = 42;",
+    "validation": {
+      "engine": "DuckDB",
+      "result_rows": 3
+    }
+  },
+  {
+    "id": "arxiv_10",
+    "joins": 3,
+    "kind": "selection",
+    "question": "Which authors wrote papers submitted in January 2023 with primary category code 42? Return distinct author IDs and names.",
+    "sql": "SELECT DISTINCT a.\"Author_ID\", a.\"Name\"\nFROM authors a\nJOIN paperauthors pa ON a.\"Author_ID\" = pa.\"Author_ID\"\nJOIN papers p ON pa.\"Paper_ID\" = p.\"Paper_ID\"\nJOIN categories c ON p.\"Primary_Category_ID\" = c.\"Category_ID\"\nWHERE c.\"Category\" = 42\n  AND p.\"Submission_Date\" >= '2023-01-01'\n  AND p.\"Submission_Date\" < '2023-02-01';",
+    "validation": {
+      "engine": "DuckDB",
+      "result_rows": 4
+    }
+  },
+  {
+    "id": "arxiv_11",
+    "joins": 3,
+    "kind": "aggregation",
+    "question": "For each author, how many distinct papers submitted in 2023 have primary category code 42? Include only authors with at least two such papers.",
+    "sql": "SELECT a.\"Author_ID\", a.\"Name\", COUNT(DISTINCT p.\"Paper_ID\") AS paper_count\nFROM authors a\nJOIN paperauthors pa ON a.\"Author_ID\" = pa.\"Author_ID\"\nJOIN papers p ON pa.\"Paper_ID\" = p.\"Paper_ID\"\nJOIN categories c ON p.\"Primary_Category_ID\" = c.\"Category_ID\"\nWHERE c.\"Category\" = 42\n  AND p.\"Submission_Date\" >= '2023-01-01'\n  AND p.\"Submission_Date\" < '2024-01-01'\nGROUP BY a.\"Author_ID\", a.\"Name\"\nHAVING COUNT(DISTINCT p.\"Paper_ID\") >= 2;",
+    "validation": {
+      "engine": "DuckDB",
+      "result_rows": 7
+    }
+  },
+  {
+    "id": "arxiv_12",
+    "joins": 4,
+    "kind": "selection",
+    "question": "Which papers are cited by papers written by author ID 4? Return distinct cited paper IDs and titles.",
+    "sql": "SELECT DISTINCT dst.\"Paper_ID\", dst.\"Title\"\nFROM authors a\nJOIN paperauthors pa ON a.\"Author_ID\" = pa.\"Author_ID\"\nJOIN papers src ON pa.\"Paper_ID\" = src.\"Paper_ID\"\nJOIN citations ci ON src.\"Paper_ID\" = ci.\"Paper_ID\"\nJOIN papers dst ON ci.\"References_Paper_ID\" = dst.\"Paper_ID\"\nWHERE a.\"Author_ID\" = 4;",
+    "validation": {
+      "engine": "DuckDB",
+      "result_rows": 23
+    }
+  },
+  {
+    "id": "arxiv_13",
+    "joins": 2,
+    "kind": "selection",
+    "question": "Who wrote “Moving unstable particles and special relativity”? Return the authors’ names.",
+    "sql": "SELECT DISTINCT a.\"Name\"\nFROM papers p\nJOIN paperauthors pa ON p.\"Paper_ID\" = pa.\"Paper_ID\"\nJOIN authors a ON pa.\"Author_ID\" = a.\"Author_ID\"\nWHERE p.\"Title\" = 'Moving unstable particles and special relativity';",
+    "validation": {
+      "engine": "DuckDB",
+      "result_rows": 1
+    }
+  },
+  {
+    "id": "arxiv_14",
+    "joins": 2,
+    "kind": "selection",
+    "question": "Which papers were written by Stefanovich Eugene V.? Return their titles.",
+    "sql": "SELECT DISTINCT p.\"Title\"\nFROM authors a\nJOIN paperauthors pa ON a.\"Author_ID\" = pa.\"Author_ID\"\nJOIN papers p ON pa.\"Paper_ID\" = p.\"Paper_ID\"\nWHERE a.\"Name\" = 'Stefanovich Eugene V.';",
+    "validation": {
+      "engine": "DuckDB",
+      "result_rows": 1
+    }
+  },
+  {
+    "id": "arxiv_15",
+    "joins": 4,
+    "kind": "selection",
+    "question": "Which papers are cited by papers written by Koch Roland J.? Return the cited paper titles.",
+    "sql": "SELECT DISTINCT dst.\"Title\"\nFROM authors a\nJOIN paperauthors pa ON a.\"Author_ID\" = pa.\"Author_ID\"\nJOIN papers src ON pa.\"Paper_ID\" = src.\"Paper_ID\"\nJOIN citations ci ON src.\"Paper_ID\" = ci.\"Paper_ID\"\nJOIN papers dst ON ci.\"References_Paper_ID\" = dst.\"Paper_ID\"\nWHERE a.\"Name\" = 'Koch Roland J.';",
+    "validation": {
+      "engine": "DuckDB",
+      "result_rows": 23
+    }
+  },
+  {
+    "id": "arxiv_16",
+    "joins": 0,
+    "kind": "selection",
+    "question": "When was “Moving unstable particles and special relativity” submitted, and what is its abstract?",
+    "sql": "SELECT p.\"Submission_Date\", p.\"Abstract\"\nFROM papers p\nWHERE p.\"Title\" = 'Moving unstable particles and special relativity';",
+    "validation": {
+      "engine": "DuckDB",
+      "result_rows": 1
+    }
+  },
+  {
+    "id": "arxiv_17",
+    "joins": 2,
+    "kind": "selection",
+    "question": "Which papers cite “Moving unstable particles and special relativity”? Return their titles.",
+    "sql": "SELECT DISTINCT src.\"Title\"\nFROM papers dst\nJOIN citations ci ON dst.\"Paper_ID\" = ci.\"References_Paper_ID\"\nJOIN papers src ON ci.\"Paper_ID\" = src.\"Paper_ID\"\nWHERE dst.\"Title\" = 'Moving unstable particles and special relativity';",
+    "validation": {
+      "engine": "DuckDB",
+      "result_rows": 0
+    }
+  },
+  {
+    "id": "arxiv_18",
+    "joins": 2,
+    "kind": "selection",
+    "question": "Who wrote “Robust memristors based on layered two-dimensional materials”? Return all distinct author IDs and names.",
+    "sql": "SELECT DISTINCT a.\"Author_ID\", a.\"Name\"\nFROM papers p\nJOIN paperauthors pa ON p.\"Paper_ID\" = pa.\"Paper_ID\"\nJOIN authors a ON pa.\"Author_ID\" = a.\"Author_ID\"\nWHERE p.\"Title\" = 'Robust memristors based on layered two-dimensional materials';",
+    "validation": {
+      "engine": "DuckDB",
+      "result_rows": 4
+    }
+  },
+  {
+    "id": "arxiv_19",
+    "joins": 2,
+    "kind": "selection",
+    "question": "Who wrote “Super-Resolution Quantum Imaging at the Heisenberg Limit”? Return all distinct author IDs and names.",
+    "sql": "SELECT DISTINCT a.\"Author_ID\", a.\"Name\"\nFROM papers p\nJOIN paperauthors pa ON p.\"Paper_ID\" = pa.\"Paper_ID\"\nJOIN authors a ON pa.\"Author_ID\" = a.\"Author_ID\"\nWHERE p.\"Title\" = 'Super-Resolution Quantum Imaging at the Heisenberg Limit';",
+    "validation": {
+      "engine": "DuckDB",
+      "result_rows": 4
+    }
+  },
+  {
+    "id": "arxiv_20",
+    "joins": 2,
+    "kind": "selection",
+    "question": "Who wrote “Comparing standard distribution and its Tsallis form of transverse momenta in high energy collisions”? Return all distinct author IDs and names.",
+    "sql": "SELECT DISTINCT a.\"Author_ID\", a.\"Name\"\nFROM papers p\nJOIN paperauthors pa ON p.\"Paper_ID\" = pa.\"Paper_ID\"\nJOIN authors a ON pa.\"Author_ID\" = a.\"Author_ID\"\nWHERE p.\"Title\" = 'Comparing standard distribution and its Tsallis form of transverse momenta in high energy collisions';",
+    "validation": {
+      "engine": "DuckDB",
+      "result_rows": 3
+    }
+  }
+]

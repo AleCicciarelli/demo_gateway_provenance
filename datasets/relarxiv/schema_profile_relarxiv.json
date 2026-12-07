@@ -1,0 +1,133 @@
+{
+  "tables": {
+    "papercategories": {
+      "num_rows": 155061,
+      "num_columns": 3,
+      "primary_key_candidates": []
+    },
+    "authors": {
+      "num_rows": 143691,
+      "num_columns": 3,
+      "primary_key_candidates": [
+        {
+          "columns": [
+            "Author_ID"
+          ]
+        }
+      ]
+    },
+    "categories": {
+      "num_rows": 53,
+      "num_columns": 2,
+      "primary_key_candidates": [
+        {
+          "columns": [
+            "Category_ID"
+          ]
+        }
+      ]
+    },
+    "citations": {
+      "num_rows": 1595687,
+      "num_columns": 3,
+      "primary_key_candidates": []
+    },
+    "papers": {
+      "num_rows": 222769,
+      "num_columns": 7,
+      "primary_key_candidates": [
+        {
+          "columns": [
+            "Paper_ID"
+          ]
+        }
+      ]
+    },
+    "paperauthors": {
+      "num_rows": 616585,
+      "num_columns": 3,
+      "primary_key_candidates": []
+    }
+  },
+  "foreign_key_candidates": [
+    {
+      "from_table": "papercategories",
+      "from_columns": [
+        "Paper_ID"
+      ],
+      "to_table": "papers",
+      "to_columns": [
+        "Paper_ID"
+      ],
+      "name_similarity": 1.0
+    },
+    {
+      "from_table": "papercategories",
+      "from_columns": [
+        "Category_ID"
+      ],
+      "to_table": "categories",
+      "to_columns": [
+        "Category_ID"
+      ],
+      "name_similarity": 1.0
+    },
+    {
+      "from_table": "citations",
+      "from_columns": [
+        "Paper_ID"
+      ],
+      "to_table": "papers",
+      "to_columns": [
+        "Paper_ID"
+      ],
+      "name_similarity": 1.0
+    },
+    {
+      "from_table": "citations",
+      "from_columns": [
+        "References_Paper_ID"
+      ],
+      "to_table": "papers",
+      "to_columns": [
+        "Paper_ID"
+      ],
+      "name_similarity": 1.0
+    },
+    {
+      "from_table": "papers",
+      "from_columns": [
+        "Primary_Category_ID"
+      ],
+      "to_table": "categories",
+      "to_columns": [
+        "Category_ID"
+      ],
+      "name_similarity": 1.0
+    },
+    {
+      "from_table": "paperauthors",
+      "from_columns": [
+        "Paper_ID"
+      ],
+      "to_table": "papers",
+      "to_columns": [
+        "Paper_ID"
+      ],
+      "name_similarity": 1.0
+    },
+    {
+      "from_table": "paperauthors",
+      "from_columns": [
+        "Author_ID"
+      ],
+      "to_table": "authors",
+      "to_columns": [
+        "Author_ID"
+      ],
+      "name_similarity": 1.0
+    }
+  ],
+  "source": "RelBench rel-arxiv manifest",
+  "source_revision": "071cb21e698ad91537d43ca6282411a6d0e78256"
+}

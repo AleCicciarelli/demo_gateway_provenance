@@ -1,0 +1,205 @@
+{
+  "tables": {
+    "badges": {
+      "num_rows": 590833,
+      "num_columns": 6,
+      "primary_key_candidates": [
+        {
+          "columns": [
+            "Id"
+          ]
+        }
+      ]
+    },
+    "votes": {
+      "num_rows": 1673836,
+      "num_columns": 5,
+      "primary_key_candidates": [
+        {
+          "columns": [
+            "Id"
+          ]
+        }
+      ]
+    },
+    "users": {
+      "num_rows": 333784,
+      "num_columns": 7,
+      "primary_key_candidates": [
+        {
+          "columns": [
+            "Id"
+          ]
+        }
+      ]
+    },
+    "comments": {
+      "num_rows": 794597,
+      "num_columns": 7,
+      "primary_key_candidates": [
+        {
+          "columns": [
+            "Id"
+          ]
+        }
+      ]
+    },
+    "posts": {
+      "num_rows": 415913,
+      "num_columns": 10,
+      "primary_key_candidates": [
+        {
+          "columns": [
+            "Id"
+          ]
+        }
+      ]
+    },
+    "postlinks": {
+      "num_rows": 103969,
+      "num_columns": 5,
+      "primary_key_candidates": [
+        {
+          "columns": [
+            "Id"
+          ]
+        }
+      ]
+    },
+    "posthistory": {
+      "num_rows": 1486886,
+      "num_columns": 10,
+      "primary_key_candidates": [
+        {
+          "columns": [
+            "Id"
+          ]
+        }
+      ]
+    }
+  },
+  "foreign_key_candidates": [
+    {
+      "from_table": "badges",
+      "from_columns": [
+        "UserId"
+      ],
+      "to_table": "users",
+      "to_columns": [
+        "Id"
+      ],
+      "name_similarity": 1.0
+    },
+    {
+      "from_table": "votes",
+      "from_columns": [
+        "PostId"
+      ],
+      "to_table": "posts",
+      "to_columns": [
+        "Id"
+      ],
+      "name_similarity": 1.0
+    },
+    {
+      "from_table": "votes",
+      "from_columns": [
+        "UserId"
+      ],
+      "to_table": "users",
+      "to_columns": [
+        "Id"
+      ],
+      "name_similarity": 1.0
+    },
+    {
+      "from_table": "comments",
+      "from_columns": [
+        "UserId"
+      ],
+      "to_table": "users",
+      "to_columns": [
+        "Id"
+      ],
+      "name_similarity": 1.0
+    },
+    {
+      "from_table": "comments",
+      "from_columns": [
+        "PostId"
+      ],
+      "to_table": "posts",
+      "to_columns": [
+        "Id"
+      ],
+      "name_similarity": 1.0
+    },
+    {
+      "from_table": "posts",
+      "from_columns": [
+        "OwnerUserId"
+      ],
+      "to_table": "users",
+      "to_columns": [
+        "Id"
+      ],
+      "name_similarity": 1.0
+    },
+    {
+      "from_table": "posts",
+      "from_columns": [
+        "ParentId"
+      ],
+      "to_table": "posts",
+      "to_columns": [
+        "Id"
+      ],
+      "name_similarity": 1.0
+    },
+    {
+      "from_table": "postlinks",
+      "from_columns": [
+        "PostId"
+      ],
+      "to_table": "posts",
+      "to_columns": [
+        "Id"
+      ],
+      "name_similarity": 1.0
+    },
+    {
+      "from_table": "postlinks",
+      "from_columns": [
+        "RelatedPostId"
+      ],
+      "to_table": "posts",
+      "to_columns": [
+        "Id"
+      ],
+      "name_similarity": 1.0
+    },
+    {
+      "from_table": "posthistory",
+      "from_columns": [
+        "PostId"
+      ],
+      "to_table": "posts",
+      "to_columns": [
+        "Id"
+      ],
+      "name_similarity": 1.0
+    },
+    {
+      "from_table": "posthistory",
+      "from_columns": [
+        "UserId"
+      ],
+      "to_table": "users",
+      "to_columns": [
+        "Id"
+      ],
+      "name_similarity": 1.0
+    }
+  ],
+  "source": "rel-stack"
+}

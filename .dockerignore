@@ -1,13 +1,22 @@
 .git
 .agents
 .codex
+.aws
+.env
+.venv
+.cache
 __pycache__
 *.pyc
+*.egg-info
+build
+dist
 
+# Development assets and generated runtime data stay outside the image.
+artifacts
 bucket
 logs
-
-# Mounted by docker-compose at runtime.
-faiss_index_tpch
+/faiss_index_*/
+datasets
 models
-tpch_no_provsql
+tests
+docs
