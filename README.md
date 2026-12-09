@@ -186,11 +186,12 @@ same backend; source-availability controls apply only to the current run.
 
 Each table card includes a recommendation and its reason. The gateway recommends
 SQL when the source CSV is readable and has the required columns and row
-identifiers; it recommends LLM internal when source data is missing, incomplete,
-unreadable, or marked unavailable for the run. These checks establish source
-structure, not factual completeness. Header-only tables and queries with no
-matching rows remain SQL cases. RAG stays available as a manual selection;
-automatic document routing, uploads, and web search are deferred.
+identifiers. When the table has no CSV but readable, nonempty non-CSV data is
+available, it recommends RAG. It recommends LLM internal when source data is
+missing, incomplete, unreadable, or marked unavailable for the run. These checks
+establish source structure, not factual completeness. Header-only CSV tables and
+queries with no matching rows remain SQL cases. RAG is also available as a manual
+selection.
 
 The UI preselects recommendations and lets users restore them after an override.
 Temporarily blocking a source selects LLM internal; restoring access restores the
@@ -205,6 +206,35 @@ and executed through AP. Comparison checks complete typed values and duplicate
 counts, ignoring row order and provenance IDs. An unavailable/failed reference
 or selected execution is not reported as a successful comparison. A LIMIT without
 unique ordering can produce different valid subsets.
+
+### Non-CSV RAG recommendations: current constraints
+
+Non-CSV discovery looks directly in the dataset's configured CSV directory for
+files whose stem exactly matches the table name, for example `drivers.pdf` or
+`drivers.json`. The `rel_arxiv` dataset matches lowercase stems. Recognized
+extensions are `.txt`, `.md`, `.pdf`, `.docx`, `.html`, `.htm`, `.json`, `.jsonl`,
+`.xml`, `.tsv`, `.xls`, `.xlsx`, and `.parquet` (case-insensitive). A source CSV
+takes precedence. Unrelated files, subdirectories, and schema metadata alone do
+not establish data availability. Marking a table unavailable overrides both CSV
+and non-CSV sources and recommends LLM internal.
+
+**This adds a recommendation, not direct non-CSV execution.** RAG currently
+retrieves row documents indexed from CSVs. The recognized extensions are discovery
+hints, not implemented parsers: the check only verifies that a file can be opened
+and contains bytes; it does not validate its format, required fields, or factual
+coverage. Before running a non-CSV RAG recommendation, convert/extract the data
+into CSV tables matching the dataset schema, supply the row identities required
+by that dataset, and build or refresh its row FAISS index. The UI preselects RAG
+and shows this limitation in the recommendation reason; planning does not ingest
+or convert the file. A subsequent plan may recommend SQL once a usable CSV exists;
+RAG can still be selected manually.
+
+Direct document parsing, uploads, chunk indexing, document citations, and web
+search are not implemented. Provenance and SQL reference comparison still depend
+on CSV tables and row identities; placing a non-CSV file in the directory does
+not make those features work. See the
+[unstructured ingestion design](docs/guides/unstructured_data_ingestion.md) for
+possible future ingestion paths.
 
 ## What each pipeline does
 
@@ -582,7 +612,7 @@ state; it still contains the model HTTP clients and leaf execution helpers.
 | --- | --- | --- |
 | `planning/nl_to_sql.py` | `resolve_query()` | Classifies SQL versus natural-language input. Direct SQL passes through to planning. Natural language is translated with a schema-constrained model prompt, parsed as a single read-only SELECT, checked for supported query structure, and qualified against known tables/columns. It repairs unambiguous identifier casing and rejects invented or ambiguous references. Returns the resolved SQL and translation metadata. |
 | `planning/planner.py` | `build_query_plan()`, `QueryPlan`, `LeafExtractionTask` | Uses SQLGlot to identify base tables, aliases, projections, local predicates, join keys, aggregates, grouping, ordering, and limits. Produces per-table extraction tasks plus query-level operations and warnings. Required leaf columns include columns needed by predicates and joins. The plan describes evidence acquisition; AP executes the final SQL. |
-| `planning/pipeline_recommender.py` | `recommend_leaf_pipelines()` | Reads source CSV headers and checks required columns, provenance identities, readability, and run-level source restrictions. Recommends `sql-table` for structurally usable sources and `llm-internal` otherwise, returning a reason code and explanation for each table. It does not evaluate predicates or call a model. RAG remains a manual choice. |
+| `planning/pipeline_recommender.py` | `recommend_leaf_pipelines()` | Checks source CSV headers, required columns, provenance identities, readability, and run-level source restrictions. Recommends `sql-table` for usable CSVs, `rag` for table-matched non-CSV data when the CSV is absent, and `llm-internal` otherwise, with a reason code and explanation per table. Non-CSV RAG recommendations explain the CSV conversion/indexing requirement. It does not evaluate predicates or call a model. |
 | `datasets/tpch_schema_info.py` | `SCHEMA_INFO` | Supplies TPCH table/column descriptions, primary and foreign keys, and provenance row-ID column names. The API uses this schema for planning, translation, prompts, and source navigation. F1 and arXiv schema information is loaded from dataset profile JSON files. |
 
 ### Retrieval and iterative execution

@@ -1,8 +1,8 @@
 """Recommend evidence pipelines without querying rows or calling a model.
 
-Only source CSVs are available today. RAG stays a manual choice until additional
-document sources are supported. A header check establishes structural coverage,
-not that the source contains every real-world fact requested by the query.
+Readable CSVs use SQL; table-matched non-CSV data recommends RAG, although RAG
+execution still requires CSV-derived indexes. Source checks establish structural
+availability, not factual completeness or document column coverage.
 """
 
 import csv
@@ -10,6 +10,13 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from gateway_provenance.llm.prompt import required_leaf_columns
+
+
+# These formats can be recommended for RAG, but are not ingestion formats yet.
+NON_CSV_SOURCE_EXTENSIONS = {
+    ".txt", ".md", ".pdf", ".docx", ".html", ".htm", ".json", ".jsonl",
+    ".xml", ".tsv", ".xls", ".xlsx", ".parquet",
+}
 
 
 def recommend_leaf_pipelines(
@@ -25,6 +32,11 @@ def recommend_leaf_pipelines(
         (path.stem.lower() if dataset == "rel_arxiv" else path.stem): path
         for path in Path(csv_dir).glob("*.csv")
     }
+    non_csv_sources: dict[str, list[Path]] = {}
+    for path in sorted(Path(csv_dir).glob("*")):
+        if path.suffix.lower() in NON_CSV_SOURCE_EXTENSIONS and path.is_file():
+            table = path.stem.lower() if dataset == "rel_arxiv" else path.stem
+            non_csv_sources.setdefault(table, []).append(path)
     recommendations = {}
     for task in leaf_tasks:
         if not isinstance(task, dict):
@@ -51,6 +63,30 @@ def recommend_leaf_pipelines(
             continue
         source = sources.get(table)
         if source is None:
+            candidates = non_csv_sources.get(table, [])
+            readable = []
+            for candidate in candidates:
+                try:
+                    with candidate.open("rb") as stream:
+                        if stream.read(1):
+                            readable.append(candidate.name)
+                except OSError:
+                    continue
+            if readable:
+                recommendation.update(
+                    pipeline="rag", reason_code="non_csv_source_available", source_status="available",
+                    source_files=readable,
+                    reason="Non-CSV source data is available: " + ", ".join(readable)
+                           + ". RAG is recommended for this format. Current RAG execution only supports "
+                           "CSV-derived indexes; convert the data to schema-compatible CSVs with row "
+                           "identifiers and rebuild the index before running.",
+                )
+            elif candidates:
+                recommendation.update(
+                    reason_code="source_unreadable", source_status="unreadable",
+                    reason="The non-CSV source files are empty or could not be read. Restore source "
+                           "access or use LLM-generated records.",
+                )
             continue
         try:
             with source.open(encoding="utf-8", newline="") as stream:
